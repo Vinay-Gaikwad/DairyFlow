@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import { calculateLoanRecovery, calculateMilkAmounts, calculateRate, sumMoney } from './index.js';
+
+describe('calculateMilkAmounts', () => {
+  it('uses decimal arithmetic and rounds money to paise', () => {
+    expect(
+      calculateMilkAmounts({
+        quantityLiters: '1.25',
+        rate: '32.125',
+        bonus: '0.10',
+        reduction: '1.00',
+        loanRecovery: '2.00',
+        otherAdjustment: '-0.25',
+      }),
+    ).toEqual({ grossAmount: '40.16', netAmount: '37.01' });
+  });
+
+  it('rejects zero or negative quantity', () => {
+    expect(() =>
+      calculateMilkAmounts({
+        quantityLiters: '0',
+        rate: '20',
+        bonus: '0',
+        reduction: '0',
+        loanRecovery: '0',
+        otherAdjustment: '0',
+      }),
+    ).toThrow(/greater than zero/);
+  });
+
+  it('calculates net from the rounded gross amount used on the ledger', () => {
+    expect(calculateMilkAmounts({
+      quantityLiters: '1',
+      rate: '1.005',
+      bonus: '0',
+      reduction: '0.004',
+      loanRecovery: '0',
+      otherAdjustment: '0',
+    })).toEqual({ grossAmount: '1.01', netAmount: '1.01' });
+  });
+});
+
+describe('calculateRate', () => {
+  it('finds exact FAT + SNF matrix values', () => {
+    expect(
+      calculateRate(
+        {
+          basis: 'FAT_SNF',
+          entries: [
+            { fat: '3.50', snf: '8.50', rate: '34.25' },
+            { fat: '3.50', snf: '9.00', rate: '35.00' },
+          ],
+        },
+        '3.5',
+        '8.500',
+      ),
+    ).toBe('34.2500');
+  });
+
+  it('fails when a configured point is missing', () => {
+    expect(() =>
+      calculateRate({ basis: 'FAT', entries: [] }, '4', null),
+    ).toThrow(/No rate is configured/);
+  });
+});
+
+describe('calculateLoanRecovery', () => {
+  it('caps recovery at the remaining loan balance', () => {
+    expect(calculateLoanRecovery({ outstanding: '60', configuredPerCollection: '100' })).toEqual({
+      recovered: '60.00',
+      remaining: '0.00',
+    });
+  });
+
+  it('uses an authorized override amount as the proposed deduction', () => {
+    expect(
+      calculateLoanRecovery({ outstanding: '5000', configuredPerCollection: '100', override: '75' }),
+    ).toEqual({ recovered: '75.00', remaining: '4925.00' });
+  });
+});
+
+describe('sumMoney', () => {
+  it('totals large financial values without binary floating point drift', () => {
+    expect(sumMoney(['999999999999.99', '0.01', '0.02'])).toBe('1000000000000.02');
+  });
+});

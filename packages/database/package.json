@@ -1,0 +1,25 @@
+{
+  "name": "@dairyflow/database",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./local-store": "./src/local-store.ts"
+  },
+  "dependencies": {
+    "@dairyflow/domain": "workspace:*",
+    "@dairyflow/sync-engine": "workspace:*",
+    "@dairyflow/types": "workspace:*",
+    "@dairyflow/utils": "workspace:*",
+    "@dairyflow/validation": "workspace:*",
+    "@noble/hashes": "^2.4.0",
+    "@supabase/supabase-js": "^2.57.4"
+  },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  }
+}

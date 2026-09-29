@@ -1,0 +1,106 @@
+import { useEffect, useMemo, useState } from 'react';
+import { AlertCircle, Download, LoaderCircle, Printer, Search, X } from 'lucide-react';
+import { formatInr } from '@dairyflow/utils';
+import type { DairySession } from '@dairyflow/shared';
+import type { SavedLocalCollection } from '@dairyflow/database';
+import type { DailyReceiptModel } from '@dairyflow/printing';
+import { renderDailyReceiptHtml } from '@dairyflow/printing';
+
+const pageSize = 100;
+
+export function CollectionRecords({ session }: { session: DairySession }) {
+  const [rows, setRows] = useState<readonly SavedLocalCollection[]>([]);
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState<SavedLocalCollection | null>(null);
+  const [offset, setOffset] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [printMessage, setPrintMessage] = useState('');
+
+  const loadFirstPage = async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const result = await window.dairyFlow.local.listCollections(pageSize, 0);
+      setRows(result);
+      setOffset(result.length);
+      setHasMore(result.length === pageSize);
+    } catch {
+      setError('Unable to read local collection records.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { void loadFirstPage(); }, []);
+
+  const visible = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    if (!term) return rows;
+    return rows.filter((row) => [row.receiptNumber, row.customerCode, row.customerName, row.collectionDate].some((value) => value.toLowerCase().includes(term)));
+  }, [query, rows]);
+
+  const loadMore = async () => {
+    if (loading || !hasMore) return;
+    setLoading(true);
+    try {
+      const nextRows = await window.dairyFlow.local.listCollections(pageSize, offset);
+      setRows((current) => [...current, ...nextRows]);
+      setOffset((current) => current + nextRows.length);
+      setHasMore(nextRows.length === pageSize);
+    } catch {
+      setError('Unable to load the next collection page.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const model: DailyReceiptModel | null = selected ? {
+    dairyName: session.dairyName,
+    dairyCode: session.dairyCode,
+    date: selected.collectionDate.split('-').reverse().join('/'),
+    time: selected.collectionTime,
+    receiptNumber: selected.receiptNumber,
+    customerCode: selected.customerCode,
+    customerName: selected.customerName,
+    shift: selected.shift === 'MORNING' ? 'Morning' : 'Evening',
+    milkType: selected.milkType,
+    quantityLiters: selected.quantityLiters,
+    fat: selected.fat,
+    snf: selected.snf,
+    clr: selected.clr,
+    rate: selected.rate,
+    grossAmount: selected.grossAmount,
+    reduction: selected.reduction,
+    loanRecovery: selected.loanRecovery,
+    bonus: selected.bonus,
+    netAmount: selected.netAmount,
+    footerMessage: 'Thank you',
+  } : null;
+
+  const print = async () => {
+    if (!model) return;
+    const success = await window.dairyFlow.printDailyReceipt(model).catch(() => false);
+    setPrintMessage(success ? 'Print dialog closed.' : 'No printer completed this job.');
+  };
+
+  const exportPdf = async () => {
+    if (!model) return;
+    const result = await window.dairyFlow.exportDailyReceiptPdf(model).catch(() => 'FAILED' as const);
+    setPrintMessage(result === 'SAVED' ? 'Receipt PDF saved.' : result === 'CANCELLED' ? 'PDF save cancelled.' : 'Receipt PDF could not be saved.');
+  };
+
+  return (
+    <section className="module-page">
+      <div className="collection-page-heading"><div><div className="eyebrow">MILK OPERATIONS</div><h1>Collection records</h1><p>Recent local receipts, including entries waiting to sync.</p></div><label className="module-search wide-search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search receipt, customer or date" aria-label="Search collection records" /></label></div>
+      {error && <div className="inline-error" role="alert"><AlertCircle size={15} />{error}</div>}
+      <section className="panel module-panel">
+        <div className="panel-heading"><div><h2>Daily collection records</h2><p>{rows.length} local entries loaded</p></div><span className={`save-state ${navigator.onLine ? 'network-on' : 'network-off'}`}><span />{navigator.onLine ? 'Device status current' : 'Offline records'}</span></div>
+        {loading && rows.length === 0 ? <div className="collection-loading"><LoaderCircle className="spin" size={19} /> Loading local records…</div> : visible.length ? <div className="module-table-wrap"><table className="module-table collection-records-table"><thead><tr><th>Date / time</th><th>Receipt</th><th>Customer</th><th>Shift</th><th>Milk</th><th>Qty</th><th>FAT</th><th>Rate</th><th>Net</th><th>Sync</th><th /></tr></thead><tbody>{visible.map((row) => <tr key={row.id}><td>{row.collectionDate.split('-').reverse().join('/')}<small>{row.collectionTime}</small></td><td className="customer-code-cell">{row.receiptNumber}</td><td>{row.customerCode}<small>{row.customerName}</small></td><td>{row.shift === 'MORNING' ? 'Morning' : 'Evening'}</td><td>{row.milkType}</td><td>{row.quantityLiters} L</td><td>{row.fat}</td><td>₹{row.rate}</td><td className="amount-cell">{formatInr(row.netAmount)}</td><td><span className={`status-pill ${row.syncStatus === 'SYNCED' ? 'good' : row.syncStatus === 'CONFLICT' || row.syncStatus === 'FAILED' ? 'bad' : 'pending'}`}>{row.syncStatus}</span></td><td><button className="table-action" onClick={() => { setSelected(row); setPrintMessage(''); }} aria-label={`View and print receipt ${row.receiptNumber}`}><Printer size={15} /></button></td></tr>)}</tbody></table></div> : <div className="empty-state"><span className="empty-icon"><Search size={19} /></span><strong>{query ? 'No matching records' : 'No collection records yet'}</strong><p>{query ? 'Try searching by receipt number, customer code, name or date.' : 'Collections saved on this device will appear here.'}</p></div>}
+        {hasMore && <div className="pagination-row"><span>Showing {rows.length} recent records</span><button className="secondary-button" onClick={() => void loadMore()} disabled={loading}>{loading ? 'Loading…' : 'Load more'}</button></div>}
+      </section>
+      {selected && model && <div className="receipt-dialog" role="dialog" aria-modal="true" aria-label="Collection receipt"><div className="receipt-dialog-card"><div className="receipt-dialog-head"><div><h2>Collection receipt</h2><p>{selected.receiptNumber}</p></div><button className="icon-button" onClick={() => setSelected(null)} aria-label="Close receipt"><X size={17} /></button></div><div className="receipt-dialog-body"><iframe title="2 inch by 2 inch receipt preview" className="receipt-preview" sandbox="" srcDoc={renderDailyReceiptHtml(model)} /><div className="receipt-summary"><span>Customer<strong>{selected.customerName}</strong></span><span>Net payable<strong>{formatInr(selected.netAmount)}</strong></span><span>Sync status<strong className="sync-pending-label">{selected.syncStatus}</strong></span></div></div><div className="receipt-dialog-actions"><button className="secondary-button" onClick={() => setSelected(null)}>Close</button><button className="secondary-button" onClick={() => void exportPdf()}><Download size={15} /> Save PDF</button><button className="primary-button" onClick={() => void print()}><Printer size={16} /> Print receipt</button></div>{printMessage && <div className="receipt-print-message">{printMessage}</div>}</div></div>}
+    </section>
+  );
+}

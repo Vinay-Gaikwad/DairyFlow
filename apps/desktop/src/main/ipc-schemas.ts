@@ -1,0 +1,149 @@
+import { z } from 'zod';
+import { localCollectionInputSchema } from '@dairyflow/validation';
+
+export const secureStorageKeySchema = z.union([
+  z.string().regex(/^sb-[A-Za-z0-9-]+-auth-token$/),
+]);
+
+export const secureStorageReadSchema = z.object({ key: secureStorageKeySchema }).strict();
+export const secureStorageWriteSchema = z.object({
+  key: secureStorageKeySchema,
+  value: z.string().max(12_000),
+}).strict();
+export const dairyLookupIpcSchema = z.object({
+  dairyCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{3,24}$/),
+}).strict();
+
+export const dairyContextSchema = z.object({
+  dairyId: z.uuid(),
+  dairyName: z.string().trim().min(1).max(120),
+  dairyCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{3,24}$/),
+  userId: z.uuid(),
+  role: z.enum(['OWNER', 'MANAGER', 'OPERATOR']),
+  lastVerifiedAt: z.iso.datetime().optional(),
+}).strict();
+
+export const customerSnapshotsSchema = z.array(z.object({
+  id: z.uuid(),
+  dairyId: z.uuid(),
+  customerCode: z.string().trim().min(1).max(32),
+  name: z.string().trim().min(1).max(120),
+  mobile: z.string().max(32).nullable(),
+  address: z.string().max(500).nullable(),
+  milkType: z.string().trim().min(1).max(32),
+  joiningDate: z.iso.date(),
+  active: z.boolean(),
+  version: z.number().int().positive(),
+  updatedAt: z.iso.datetime(),
+}).strict()).max(5000);
+
+export const rateChartSnapshotsSchema = z.array(z.object({
+  id: z.uuid(),
+  dairyId: z.uuid(),
+  chartId: z.uuid(),
+  chartName: z.string().trim().min(1).max(120),
+  version: z.number().int().positive(),
+  basis: z.enum(['FAT', 'SNF', 'FAT_SNF']),
+  milkType: z.string().trim().min(1).max(32),
+  effectiveFrom: z.iso.datetime(),
+  effectiveUntil: z.iso.datetime().nullable(),
+  active: z.boolean(),
+  entries: z.array(z.object({
+    fat: z.string().nullable(),
+    snf: z.string().nullable(),
+    rate: z.string().regex(/^\d+(\.\d{1,4})?$/),
+  }).strict()).max(5000),
+}).strict()).max(1000);
+
+export const loanSnapshotsSchema = z.array(z.object({
+  id: z.uuid(),
+  dairyId: z.uuid(),
+  customerId: z.uuid(),
+  loanCode: z.string().trim().min(1).max(64),
+  principalAmount: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  reductionPerCollection: z.string().regex(/^\d+(\.\d{1,2})?$/),
+  startedOn: z.iso.date(),
+  dueOn: z.iso.date().nullable(),
+  status: z.enum(['ACTIVE', 'COMPLETED', 'PAUSED', 'CANCELLED']),
+  createdAt: z.iso.datetime(),
+  version: z.number().int().positive(),
+}).strict()).max(2000);
+
+export const loanTransactionSnapshotsSchema = z.array(z.object({
+  id: z.uuid(),
+  dairyId: z.uuid(),
+  loanId: z.uuid(),
+  collectionId: z.uuid().nullable(),
+  idempotencyKey: z.uuid(),
+  kind: z.string().min(1).max(48),
+  amount: z.string().regex(/^-?\d+(\.\d{1,2})?$/),
+  note: z.string().max(500).nullable(),
+  createdBy: z.uuid(),
+  createdAt: z.iso.datetime(),
+}).strict()).max(20_000);
+
+export const searchCustomersIpcSchema = z.object({
+  query: z.string().trim().max(128),
+  limit: z.number().int().min(1).max(100).optional(),
+}).strict();
+
+export const collectionInputIpcSchema = localCollectionInputSchema.strict();
+export const listCollectionsIpcSchema = z.object({
+  limit: z.number().int().min(1).max(500).optional(),
+  offset: z.number().int().min(0).max(1_000_000).optional(),
+}).strict();
+export const navigationPageIpcSchema = z.object({
+  page: z.enum(['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills']),
+}).strict();
+export const draftIpcSchema = z.object({
+  draftId: z.uuid(),
+  draft: z.unknown(),
+}).strict();
+export const draftIdIpcSchema = z.object({ draftId: z.uuid() }).strict();
+export const outboxOperationIpcSchema = z.object({ operationId: z.uuid() }).strict();
+export const outboxConflictIpcSchema = z.object({
+  operationId: z.uuid(),
+  code: z.string().min(1).max(64),
+  message: z.string().min(1).max(240),
+}).strict();
+export const outboxRetryIpcSchema = outboxConflictIpcSchema.extend({ retryAt: z.iso.datetime() }).strict();
+
+export const receiptPrintIpcSchema = z.object({
+  dairyName: z.string().min(1).max(120),
+  dairyCode: z.string().min(3).max(24),
+  date: z.string().max(32),
+  time: z.string().max(16),
+  receiptNumber: z.string().min(1).max(128),
+  customerCode: z.string().max(32),
+  customerName: z.string().min(1).max(120),
+  shift: z.string().max(24),
+  milkType: z.string().max(32),
+  quantityLiters: z.string().max(32),
+  fat: z.string().max(32),
+  snf: z.string().max(32).nullable(),
+  clr: z.string().max(32).nullable(),
+  rate: z.string().max(32),
+  grossAmount: z.string().max(32),
+  reduction: z.string().max(32),
+  loanRecovery: z.string().max(32),
+  bonus: z.string().max(32),
+  netAmount: z.string().max(32),
+  footerMessage: z.string().max(120),
+}).strict();
+
+export const settlementStatementPrintIpcSchema = z.object({
+  dairyName: z.string().min(1).max(120), dairyCode: z.string().min(3).max(24),
+  billNumber: z.string().min(1).max(64), customerCode: z.string().max(32),
+  customerName: z.string().min(1).max(120), customerAddress: z.string().max(500).nullable(),
+  customerMobile: z.string().max(32).nullable(), startsOn: z.string().max(16), endsOn: z.string().max(16),
+  totalLiters: z.string().max(32), grossAmount: z.string().max(32), bonus: z.string().max(32),
+  reductions: z.string().max(32), loanRecovery: z.string().max(32), otherAdjustment: z.string().max(32),
+  netPayable: z.string().max(32), previousBalance: z.string().max(32), paymentsReceived: z.string().max(32),
+  balanceDue: z.string().max(32),
+  lines: z.array(z.object({
+    date: z.string().max(16), shift: z.string().max(24), milkType: z.string().max(32),
+    quantityLiters: z.string().max(32), fat: z.string().max(32), snf: z.string().max(32).nullable(),
+    rate: z.string().max(32), grossAmount: z.string().max(32), netAmount: z.string().max(32),
+  }).strict()).max(1000),
+  footerMessage: z.string().max(120),
+}).strict();

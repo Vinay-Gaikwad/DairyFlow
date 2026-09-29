@@ -1,0 +1,905 @@
+import { bytesToHex } from '@noble/hashes/utils.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { utf8ToBytes } from '@noble/hashes/utils.js';
+import { calculateLoanRecovery, calculateMilkAmounts, calculateRate, sumDecimals, sumMoney } from '@dairyflow/domain';
+import { generateReceiptNumber, dairyDateTimeToUtc } from '@dairyflow/utils';
+import { collectionDraftStorageSchema, collectionSaveCommandSchema, localCollectionInputSchema } from '@dairyflow/validation';
+import type { LocalCollectionInput } from '@dairyflow/validation';
+import type { RateBasis, RateChartEntry, RateChartVersion, SyncStatus, UserRole } from '@dairyflow/types';
+import type { OutboxOperation, OutboxStore } from '@dairyflow/sync-engine';
+
+export type LocalSqlValue = string | number | null | Uint8Array;
+
+export interface LocalSqliteDriver {
+  exec(sql: string): void;
+  run(sql: string, params?: readonly LocalSqlValue[]): { changes: number; lastInsertRowId?: number | bigint };
+  get<T>(sql: string, params?: readonly LocalSqlValue[]): T | undefined;
+  all<T>(sql: string, params?: readonly LocalSqlValue[]): readonly T[];
+  transaction<T>(work: () => T): T;
+}
+
+export interface LocalStoreContext {
+  dairyId: string;
+  userId: string;
+  deviceId: string;
+  role: UserRole;
+}
+
+export interface CustomerSnapshot {
+  id: string;
+  dairyId: string;
+  customerCode: string;
+  name: string;
+  mobile: string | null;
+  address: string | null;
+  milkType: string;
+  joiningDate: string;
+  active: boolean;
+  version: number;
+  updatedAt: string;
+}
+
+export interface RateChartVersionSnapshot {
+  id: string;
+  dairyId: string;
+  chartId: string;
+  chartName: string;
+  version: number;
+  basis: RateBasis;
+  milkType: string;
+  effectiveFrom: string;
+  effectiveUntil: string | null;
+  active: boolean;
+  entries: readonly RateChartEntry[];
+}
+
+export interface LoanSnapshot {
+  id: string;
+  dairyId: string;
+  customerId: string;
+  loanCode: string;
+  principalAmount: string;
+  reductionPerCollection: string;
+  startedOn: string;
+  dueOn: string | null;
+  status: string;
+  createdAt: string;
+  version: number;
+}
+
+export interface LoanTransactionSnapshot {
+  id: string;
+  dairyId: string;
+  loanId: string;
+  collectionId: string | null;
+  idempotencyKey: string;
+  kind: string;
+  amount: string;
+  note: string | null;
+  createdBy: string;
+  createdAt: string;
+}
+
+interface RateChartRow {
+  id: string;
+  rate_chart_id: string;
+  chart_name: string;
+  version: number;
+  basis: RateBasis;
+  milk_type: string;
+  effective_from: string;
+  effective_until: string | null;
+  entries_json: string;
+}
+
+export interface LocalCustomerSearchResult {
+  id: string;
+  customer_code: string;
+  name: string;
+  mobile: string | null;
+  milk_type: string;
+  active: number;
+}
+
+interface LoanRow {
+  id: string;
+  principal_amount: string;
+  reduction_per_collection: string;
+}
+
+interface LoanLedgerRow {
+  amount: string;
+}
+
+export interface SavedLocalCollection {
+  id: string;
+  receiptNumber: string;
+  customerId: string;
+  customerCode: string;
+  customerName: string;
+  collectionDate: string;
+  collectionTime: string;
+  shift: string;
+  milkType: string;
+  quantityLiters: string;
+  fat: string;
+  snf: string | null;
+  clr: string | null;
+  rate: string;
+  grossAmount: string;
+  bonus: string;
+  reduction: string;
+  loanRecovery: string;
+  otherAdjustment: string;
+  netAmount: string;
+  rateChartVersion: number;
+  syncStatus: SyncStatus;
+}
+
+export interface LocalDashboardMetrics {
+  activeCustomers: number;
+  totalCustomers: number;
+  totalLiters: string;
+  totalPayable: string;
+  morningLiters: string;
+  eveningLiters: string;
+  cowLiters: string;
+  buffaloLiters: string;
+  collectionCount: number;
+}
+
+export interface LocalCollectionQuote {
+  rate: string;
+  grossAmount: string;
+  netAmount: string;
+  loanRecovery: string;
+  suggestedLoanRecovery: string;
+  rateChartId: string;
+  rateChartVersionId: string;
+  rateChartVersion: number;
+  chartName: string;
+}
+
+const navigationPages = ['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Collection', 'Records'] as const;
+
+interface CollectionRow extends Record<string, unknown> {
+  id: string;
+  dairy_id: string;
+  customer_id: string;
+  receipt_number: string;
+  collection_date: string;
+  collection_time: string;
+  shift: string;
+  milk_type: string;
+  quantity_liters: string;
+  fat: string;
+  snf: string | null;
+  clr: string | null;
+  rate: string;
+  gross_amount: string;
+  bonus: string;
+  reduction: string;
+  loan_recovery: string;
+  other_adjustment: string;
+  net_amount: string;
+  rate_chart_version: number;
+  sync_status: SyncStatus;
+  customer_code: string;
+  customer_name: string;
+}
+
+interface OutboxDatabaseRow {
+  operation_id: string;
+  dairy_id: string;
+  device_id: string;
+  entity_type: string;
+  entity_id: string;
+  operation_type: string;
+  schema_version: number;
+  payload_json: string;
+  payload_hash: string;
+  attempt_count: number;
+  created_at: string;
+}
+
+export class LocalDairyStore implements OutboxStore {
+  constructor(
+    private readonly driver: LocalSqliteDriver,
+    private readonly context: LocalStoreContext,
+    private readonly newId: () => string,
+    private readonly now: () => Date = () => new Date(),
+  ) {}
+
+  upsertCustomers(customers: readonly CustomerSnapshot[]): void {
+    this.driver.transaction(() => {
+      const insert = `INSERT INTO local_customers (
+        id, dairy_id, customer_code, name, mobile, address, milk_type, active,
+        version, updated_at, sync_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED')
+      ON CONFLICT (dairy_id, id) DO UPDATE SET
+        customer_code = excluded.customer_code, name = excluded.name,
+        mobile = excluded.mobile, address = excluded.address, milk_type = excluded.milk_type,
+        active = excluded.active, version = excluded.version, updated_at = excluded.updated_at,
+        sync_status = 'SYNCED'
+      WHERE local_customers.sync_status = 'SYNCED' AND excluded.version >= local_customers.version`;
+      for (const customer of customers) {
+        this.assertTenant(customer.dairyId);
+        this.driver.run(insert, [
+          customer.id, customer.dairyId, customer.customerCode, customer.name,
+          customer.mobile, customer.address, customer.milkType, Number(customer.active),
+          customer.version, customer.updatedAt,
+        ]);
+      }
+    });
+  }
+
+  upsertRateChartVersions(versions: readonly RateChartVersionSnapshot[]): void {
+    this.driver.transaction(() => {
+      const types = [...new Set(versions.filter((version) => version.active).map((version) => version.milkType))];
+      for (const milkType of types) {
+        this.driver.run(
+          'UPDATE local_rate_chart_versions SET active = 0 WHERE dairy_id = ? AND milk_type = ?',
+          [this.context.dairyId, milkType],
+        );
+      }
+      const insert = `INSERT INTO local_rate_chart_versions (
+        id, dairy_id, rate_chart_id, chart_name, version, basis, milk_type,
+        effective_from, effective_until, active, entries_json, sync_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED')
+      ON CONFLICT (dairy_id, id) DO UPDATE SET
+        rate_chart_id = excluded.rate_chart_id, chart_name = excluded.chart_name,
+        version = excluded.version, basis = excluded.basis, milk_type = excluded.milk_type,
+        effective_from = excluded.effective_from, effective_until = excluded.effective_until,
+        active = excluded.active, entries_json = excluded.entries_json, sync_status = 'SYNCED'`;
+      for (const version of versions) {
+        this.assertTenant(version.dairyId);
+        this.driver.run(insert, [
+          version.id, version.dairyId, version.chartId, version.chartName, version.version,
+          version.basis, version.milkType, version.effectiveFrom, version.effectiveUntil,
+          Number(version.active), JSON.stringify(version.entries),
+        ]);
+      }
+    });
+  }
+
+  upsertLoans(loans: readonly LoanSnapshot[]): void {
+    this.driver.transaction(() => {
+      const insert = `INSERT INTO local_loans (
+        id, dairy_id, customer_id, loan_code, principal_amount, reduction_per_collection,
+        started_on, due_on, status, created_at, version, sync_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED')
+      ON CONFLICT (dairy_id, id) DO UPDATE SET
+        customer_id = excluded.customer_id, loan_code = excluded.loan_code,
+        principal_amount = excluded.principal_amount,
+        reduction_per_collection = excluded.reduction_per_collection,
+        started_on = excluded.started_on, due_on = excluded.due_on,
+        status = excluded.status, created_at = excluded.created_at,
+        version = excluded.version, sync_status = 'SYNCED'
+      WHERE local_loans.sync_status = 'SYNCED' AND excluded.version >= local_loans.version`;
+      for (const loan of loans) {
+        this.assertTenant(loan.dairyId);
+        this.driver.run(insert, [
+          loan.id, loan.dairyId, loan.customerId, loan.loanCode, loan.principalAmount,
+          loan.reductionPerCollection, loan.startedOn, loan.dueOn, loan.status,
+          loan.createdAt, loan.version,
+        ]);
+      }
+    });
+  }
+
+  upsertLoanTransactions(transactions: readonly LoanTransactionSnapshot[]): void {
+    this.driver.transaction(() => {
+      const insert = `INSERT OR IGNORE INTO local_loan_transactions (
+        id, dairy_id, loan_id, collection_id, idempotency_key, kind, amount, note,
+        created_by, created_at, sync_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED')`;
+      for (const transaction of transactions) {
+        this.assertTenant(transaction.dairyId);
+        this.driver.run(insert, [
+          transaction.id, transaction.dairyId, transaction.loanId, transaction.collectionId,
+          transaction.idempotencyKey, transaction.kind, transaction.amount, transaction.note,
+          transaction.createdBy, transaction.createdAt,
+        ]);
+      }
+    });
+  }
+
+  searchCustomers(query: string, limit = 50): readonly LocalCustomerSearchResult[] {
+    const term = query.trim().replace(/[\\%_]/g, (value) => `\\${value}`);
+    const pattern = `%${term}%`;
+    return this.driver.all<LocalCustomerSearchResult>(
+      `SELECT id, customer_code, name, mobile, milk_type, active
+       FROM local_customers
+       WHERE dairy_id = ? AND active = 1 AND (customer_code LIKE ? ESCAPE '\\' OR lower(name) LIKE lower(?) ESCAPE '\\' OR mobile LIKE ? ESCAPE '\\')
+       ORDER BY CASE WHEN customer_code = ? THEN 0 ELSE 1 END, customer_code
+       LIMIT ?`,
+      [this.context.dairyId, pattern, pattern, pattern, query.trim(), Math.min(Math.max(limit, 1), 100)],
+    );
+  }
+
+  listCustomers(limit = 500): readonly LocalCustomerSearchResult[] {
+    return this.driver.all<LocalCustomerSearchResult>(
+      `SELECT id, customer_code, name, mobile, milk_type, active
+       FROM local_customers WHERE dairy_id = ? AND active = 1
+       ORDER BY customer_code LIMIT ?`,
+      [this.context.dairyId, Math.min(Math.max(limit, 1), 1000)],
+    );
+  }
+
+  getLoanRecoverySuggestion(customerId: string): string {
+    const loan = this.getActiveLoan(customerId);
+    if (!loan) return '0.00';
+    const balance = this.loanBalance(loan.id, loan.principal_amount);
+    return calculateLoanRecovery({
+      outstanding: balance,
+      configuredPerCollection: loan.reduction_per_collection,
+    }).recovered;
+  }
+
+  quoteCollection(rawInput: LocalCollectionInput): LocalCollectionQuote {
+    const input = localCollectionInputSchema.parse(rawInput);
+    this.assertTenant(input.dairyId);
+    if (input.deviceId !== this.context.deviceId || input.userId !== this.context.userId || input.role !== this.context.role) {
+      throw new Error('Collection context does not match this authorized session');
+    }
+    return this.driver.transaction(() => {
+      const customer = this.driver.get<LocalCustomerSearchResult>(
+        'SELECT id, customer_code, name, mobile, milk_type, active FROM local_customers WHERE dairy_id = ? AND id = ? AND active = 1',
+        [this.context.dairyId, input.customerId],
+      );
+      if (!customer) throw new Error('Select an active customer from this dairy');
+      if (customer.milk_type !== input.milkType) throw new Error('Milk type does not match this customer');
+      const chart = this.getActiveRateChart(input.milkType, input.collectionDate, input.collectionTime);
+      if (!chart) throw new Error('No active rate chart is available for this milk type and collection time');
+      const rate = calculateRate({
+        basis: chart.basis,
+        entries: JSON.parse(chart.entries_json) as RateChartEntry[],
+      }, input.fat, input.snf);
+      const loan = this.getActiveLoan(input.customerId);
+      let loanRecovery = '0.00';
+      let suggestedLoanRecovery = '0.00';
+      if (loan) {
+        if (input.loanRecoveryOverride !== undefined && !['OWNER', 'MANAGER'].includes(this.context.role)) {
+          throw new Error('Only an owner or manager can override loan recovery');
+        }
+        const balance = this.loanBalance(loan.id, loan.principal_amount);
+        suggestedLoanRecovery = calculateLoanRecovery({
+          outstanding: balance,
+          configuredPerCollection: loan.reduction_per_collection,
+        }).recovered;
+        loanRecovery = input.loanRecoveryOverride === undefined
+          ? suggestedLoanRecovery
+          : calculateLoanRecovery({
+              outstanding: balance,
+              configuredPerCollection: loan.reduction_per_collection,
+              override: input.loanRecoveryOverride,
+            }).recovered;
+      } else if (input.loanRecoveryOverride !== undefined) {
+        const entered = calculateLoanRecovery({ outstanding: '0', configuredPerCollection: '0', override: input.loanRecoveryOverride }).recovered;
+        if (entered !== '0.00') throw new Error('This customer has no active loan to recover from');
+      }
+      const amounts = calculateMilkAmounts({
+        quantityLiters: input.quantityLiters,
+        rate,
+        bonus: input.bonus,
+        reduction: input.reduction,
+        loanRecovery,
+        otherAdjustment: input.otherAdjustment,
+      });
+      return {
+        rate,
+        grossAmount: amounts.grossAmount,
+        netAmount: amounts.netAmount,
+        loanRecovery,
+        suggestedLoanRecovery,
+        rateChartId: chart.rate_chart_id,
+        rateChartVersionId: chart.id,
+        rateChartVersion: chart.version,
+        chartName: chart.chart_name,
+      };
+    });
+  }
+
+  saveCollection(rawInput: LocalCollectionInput): SavedLocalCollection {
+    const input = localCollectionInputSchema.parse(rawInput);
+    this.assertTenant(input.dairyId);
+    if (input.deviceId !== this.context.deviceId || input.userId !== this.context.userId || input.role !== this.context.role) {
+      throw new Error('Collection context does not match this authorized session');
+    }
+
+    return this.driver.transaction(() => {
+      const customer = this.driver.get<LocalCustomerSearchResult>(
+        `SELECT id, customer_code, name, mobile, milk_type, active
+         FROM local_customers WHERE dairy_id = ? AND id = ? AND active = 1`,
+        [this.context.dairyId, input.customerId],
+      );
+      if (!customer) throw new Error('Select an active customer from this dairy');
+      if (customer.milk_type !== input.milkType) throw new Error('Milk type does not match this customer');
+
+      const chart = this.getActiveRateChart(input.milkType, input.collectionDate, input.collectionTime);
+      if (!chart) throw new Error('No active rate chart is available for this milk type and collection time');
+      const rateChart: RateChartVersion = {
+        id: chart.id,
+        chartId: chart.rate_chart_id,
+        version: chart.version,
+        basis: chart.basis,
+        milkType: chart.milk_type,
+        entries: JSON.parse(chart.entries_json) as RateChartEntry[],
+      };
+      const rate = calculateRate(rateChart, input.fat, input.snf);
+
+      const loan = this.getActiveLoan(input.customerId);
+      let loanRecovery = '0.00';
+      let suggestedLoanRecovery = '0.00';
+      let loanRecoveryOverridden = false;
+      let loanId: string | null = null;
+      if (loan) {
+        loanId = loan.id;
+        if (input.loanRecoveryOverride !== undefined && !['OWNER', 'MANAGER'].includes(this.context.role)) {
+          throw new Error('Only an owner or manager can override loan recovery');
+        }
+        const balance = this.loanBalance(loan.id, loan.principal_amount);
+        const suggested = calculateLoanRecovery({
+          outstanding: balance,
+          configuredPerCollection: loan.reduction_per_collection,
+        }).recovered;
+        suggestedLoanRecovery = suggested;
+        const chosen = input.loanRecoveryOverride === undefined
+          ? suggested
+          : calculateLoanRecovery({
+              outstanding: balance,
+              configuredPerCollection: loan.reduction_per_collection,
+              override: input.loanRecoveryOverride,
+            }).recovered;
+        loanRecovery = chosen;
+        loanRecoveryOverridden = input.loanRecoveryOverride !== undefined && chosen !== suggested;
+      } else if (input.loanRecoveryOverride !== undefined) {
+        const enteredOverride = calculateLoanRecovery({
+          outstanding: '0',
+          configuredPerCollection: '0',
+          override: input.loanRecoveryOverride,
+        }).recovered;
+        if (enteredOverride !== '0.00') throw new Error('This customer has no active loan to recover from');
+      }
+
+      const amounts = calculateMilkAmounts({
+        quantityLiters: input.quantityLiters,
+        rate,
+        bonus: input.bonus,
+        reduction: input.reduction,
+        loanRecovery,
+        otherAdjustment: input.otherAdjustment,
+      });
+      const now = this.now().toISOString();
+      const sequenceRow = this.driver.get<{ next_value: number }>(
+        `SELECT next_value FROM receipt_sequences WHERE dairy_id = ? AND device_id = ? AND collection_date = ?`,
+        [this.context.dairyId, this.context.deviceId, input.collectionDate],
+      );
+      const sequence = sequenceRow?.next_value ?? 1;
+      this.driver.run(
+        `INSERT INTO receipt_sequences (dairy_id, device_id, collection_date, next_value)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT (dairy_id, device_id, collection_date) DO UPDATE SET next_value = excluded.next_value`,
+        [this.context.dairyId, this.context.deviceId, input.collectionDate, sequence + 1],
+      );
+      const receiptNumber = generateReceiptNumber({
+        date: input.collectionDate,
+        deviceId: this.context.deviceId,
+        sequence,
+      });
+      const id = this.newId();
+      const idempotencyKey = this.newId();
+      const operationId = this.newId();
+      const command = collectionSaveCommandSchema.parse({
+        id,
+        idempotencyKey,
+        dairyId: this.context.dairyId,
+        customerId: input.customerId,
+        deviceId: this.context.deviceId,
+        rateChartId: chart.rate_chart_id,
+        rateChartVersionId: chart.id,
+        rateChartVersion: chart.version,
+        collectionDate: input.collectionDate,
+        collectionTime: input.collectionTime,
+        shift: input.shift,
+        milkType: input.milkType,
+        quantityLiters: input.quantityLiters,
+        fat: input.fat,
+        snf: input.snf,
+        clr: input.clr,
+        rate,
+        grossAmount: amounts.grossAmount,
+        bonus: input.bonus,
+        reduction: input.reduction,
+        loanRecovery,
+        otherAdjustment: input.otherAdjustment,
+        netAmount: amounts.netAmount,
+        receiptNumber,
+      });
+      const payload = {
+        id: command.id,
+        idempotency_key: command.idempotencyKey,
+        dairy_id: command.dairyId,
+        customer_id: command.customerId,
+        device_id: command.deviceId,
+        rate_chart_id: command.rateChartId,
+        rate_chart_version_id: command.rateChartVersionId,
+        rate_chart_version: command.rateChartVersion,
+        receipt_number: command.receiptNumber,
+        collection_date: command.collectionDate,
+        collection_time: command.collectionTime,
+        shift: command.shift,
+        milk_type: command.milkType,
+        quantity_liters: command.quantityLiters,
+        fat: command.fat,
+        snf: command.snf,
+        clr: command.clr,
+        rate: command.rate,
+        gross_amount: command.grossAmount,
+        bonus: command.bonus,
+        reduction: command.reduction,
+        loan_recovery: command.loanRecovery,
+        other_adjustment: command.otherAdjustment,
+        net_amount: command.netAmount,
+        loan_recovery_overridden: loanRecoveryOverridden,
+        loan_recovery_configured: suggestedLoanRecovery,
+      };
+      const payloadJson = JSON.stringify(payload);
+      const payloadHash = bytesToHex(sha256(utf8ToBytes(payloadJson)));
+      const local = command;
+      this.driver.run(`INSERT INTO local_collections (
+        id, dairy_id, customer_id, device_id, receipt_number, idempotency_key,
+        collection_date, collection_time, shift, milk_type, quantity_liters, fat, snf, clr,
+        rate_chart_id, rate_chart_version_id, rate_chart_version, rate, gross_amount,
+        bonus, reduction, loan_recovery, other_adjustment, net_amount, created_by,
+        created_at, updated_at, voided_at, sync_status, sync_attempts, last_sync_error, server_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'PENDING', 0, NULL, NULL)`, [
+        local.id, local.dairyId, local.customerId, local.deviceId, local.receiptNumber,
+        local.idempotencyKey, local.collectionDate, local.collectionTime, local.shift,
+        local.milkType, local.quantityLiters, local.fat, local.snf, local.clr, local.rateChartId,
+        local.rateChartVersionId, local.rateChartVersion, local.rate, local.grossAmount,
+        local.bonus, local.reduction, local.loanRecovery, local.otherAdjustment, local.netAmount,
+        this.context.userId, now, now,
+      ]);
+      if (loanId && loanRecovery !== '0.00') {
+        this.driver.run(`INSERT INTO local_loan_transactions (
+          id, dairy_id, loan_id, collection_id, idempotency_key, kind, amount, note,
+          created_by, created_at, sync_status
+        ) VALUES (?, ?, ?, ?, ?, 'COLLECTION_RECOVERY', ?, ?, ?, ?, 'PENDING')`, [
+          this.newId(), this.context.dairyId, loanId, id, idempotencyKey,
+          `-${loanRecovery}`, loanRecoveryOverridden
+            ? `Manager override. Configured recovery: ${suggestedLoanRecovery}; applied: ${loanRecovery}`
+            : 'Recovered from milk collection',
+          this.context.userId, now,
+        ]);
+      }
+      this.driver.run(`INSERT INTO sync_outbox (
+        operation_id, dairy_id, device_id, entity_type, entity_id, operation_type,
+        schema_version, payload_json, payload_hash, state, attempt_count,
+        next_attempt_at, created_at
+      ) VALUES (?, ?, ?, 'milk_collection', ?, 'CREATE', 1, ?, ?, 'PENDING', 0, ?, ?)`, [
+        operationId, this.context.dairyId, this.context.deviceId, id, payloadJson, payloadHash, now, now,
+      ]);
+      this.driver.run(`INSERT INTO local_audit_events (
+        id, dairy_id, actor_id, device_id, action, entity_type, entity_id, details_json, created_at
+      ) VALUES (?, ?, ?, ?, 'COLLECTION_CREATED', 'milk_collection', ?, ?, ?)`, [
+        this.newId(), this.context.dairyId, this.context.userId, this.context.deviceId,
+        id, JSON.stringify({ operationId, receiptNumber, rateChartVersion: chart.version }), now,
+      ]);
+      if (loanId && loanRecoveryOverridden) {
+        this.driver.run(`INSERT INTO local_audit_events (
+          id, dairy_id, actor_id, device_id, action, entity_type, entity_id, details_json, created_at
+        ) VALUES (?, ?, ?, ?, 'LOAN_RECOVERY_OVERRIDDEN', 'milk_collection', ?, ?, ?)`, [
+          this.newId(), this.context.dairyId, this.context.userId, this.context.deviceId,
+          id, JSON.stringify({ loanId, recovery: loanRecovery }), now,
+        ]);
+      }
+      this.driver.run(
+        'DELETE FROM collection_drafts WHERE id = ? AND dairy_id = ? AND user_id = ?',
+        [input.draftId, this.context.dairyId, this.context.userId],
+      );
+      return {
+        id,
+        receiptNumber,
+        customerId: customer.id,
+        customerCode: customer.customer_code,
+        customerName: customer.name,
+        collectionDate: command.collectionDate,
+        collectionTime: command.collectionTime,
+        shift: command.shift,
+        milkType: command.milkType,
+        quantityLiters: command.quantityLiters,
+        fat: command.fat,
+        snf: command.snf,
+        clr: command.clr,
+        rate,
+        grossAmount: amounts.grossAmount,
+        bonus: command.bonus,
+        reduction: command.reduction,
+        loanRecovery,
+        otherAdjustment: command.otherAdjustment,
+        netAmount: amounts.netAmount,
+        rateChartVersion: chart.version,
+        syncStatus: 'PENDING',
+      };
+    });
+  }
+
+  saveDraft(draftId: string, draft: unknown): void {
+    const safeDraft = collectionDraftStorageSchema.parse(draft);
+    const now = this.now().toISOString();
+    this.driver.run(`INSERT INTO collection_drafts (id, dairy_id, user_id, draft_json, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT (id) DO UPDATE SET draft_json = excluded.draft_json, updated_at = excluded.updated_at
+      WHERE collection_drafts.dairy_id = excluded.dairy_id AND collection_drafts.user_id = excluded.user_id`, [
+      draftId, this.context.dairyId, this.context.userId, JSON.stringify(safeDraft), now,
+    ]);
+  }
+
+  saveNavigationPage(page: string): void {
+    if (!(navigationPages as readonly string[]).includes(page)) throw new Error('This navigation page is not supported');
+    this.driver.run(
+      `INSERT INTO local_context (key, value) VALUES (?, ?)
+       ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
+      [`navigation:${this.context.dairyId}:${this.context.userId}`, page],
+    );
+  }
+
+  getNavigationPage(): string | null {
+    const row = this.driver.get<{ value: string }>(
+      'SELECT value FROM local_context WHERE key = ?',
+      [`navigation:${this.context.dairyId}:${this.context.userId}`],
+    );
+    return row && (navigationPages as readonly string[]).includes(row.value) ? row.value : null;
+  }
+
+  getDraft(draftId: string): unknown | null {
+    const row = this.driver.get<{ draft_json: string }>(
+      'SELECT draft_json FROM collection_drafts WHERE id = ? AND dairy_id = ? AND user_id = ?',
+      [draftId, this.context.dairyId, this.context.userId],
+    );
+    if (!row) return null;
+    try {
+      return collectionDraftStorageSchema.parse(JSON.parse(row.draft_json));
+    } catch {
+      return null;
+    }
+  }
+
+  listRecentCollections(limit = 100, offset = 0): readonly SavedLocalCollection[] {
+    const rows = this.driver.all<CollectionRow>(
+      `SELECT mc.*, c.customer_code, c.name AS customer_name
+       FROM local_collections mc
+       JOIN local_customers c ON c.dairy_id = mc.dairy_id AND c.id = mc.customer_id
+       WHERE mc.dairy_id = ?
+       ORDER BY mc.collection_date DESC, mc.collection_time DESC, mc.id DESC
+       LIMIT ? OFFSET ?`,
+      [this.context.dairyId, Math.min(Math.max(limit, 1), 500), Math.max(offset, 0)],
+    );
+    return rows.map((row) => this.toSavedCollection(row));
+  }
+
+  getDashboardMetrics(date: string): LocalDashboardMetrics {
+    const collections = this.driver.all<{
+      quantity_liters: string;
+      net_amount: string;
+      shift: string;
+      milk_type: string;
+    }>(
+      `SELECT quantity_liters, net_amount, shift, milk_type FROM local_collections
+       WHERE dairy_id = ? AND collection_date = ? AND voided_at IS NULL`,
+      [this.context.dairyId, date],
+    );
+    const customers = this.driver.get<{ active: number; total: number }>(
+      `SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END), 0) AS active
+       FROM local_customers WHERE dairy_id = ?`,
+      [this.context.dairyId],
+    );
+    const liters = (predicate: (row: (typeof collections)[number]) => boolean) =>
+      sumDecimals(collections.filter(predicate).map((row) => row.quantity_liters));
+    return {
+      activeCustomers: customers?.active ?? 0,
+      totalCustomers: customers?.total ?? 0,
+      totalLiters: sumDecimals(collections.map((row) => row.quantity_liters)),
+      totalPayable: sumMoney(collections.map((row) => row.net_amount)),
+      morningLiters: liters((row) => row.shift === 'MORNING'),
+      eveningLiters: liters((row) => row.shift === 'EVENING'),
+      cowLiters: liters((row) => row.milk_type === 'COW'),
+      buffaloLiters: liters((row) => row.milk_type === 'BUFFALO'),
+      collectionCount: collections.length,
+    };
+  }
+
+  async claimBatch(limit: number): Promise<readonly OutboxOperation[]> {
+    const now = this.now().toISOString();
+    return this.driver.transaction(() => {
+      const rows = this.driver.all<OutboxDatabaseRow>(
+        `SELECT operation_id, dairy_id, device_id, entity_type, entity_id, operation_type,
+          schema_version, payload_json, payload_hash, attempt_count, created_at
+         FROM sync_outbox WHERE dairy_id = ? AND state IN ('PENDING', 'RETRY') AND next_attempt_at <= ?
+         ORDER BY created_at, operation_id LIMIT ?`,
+        [this.context.dairyId, now, Math.min(Math.max(limit, 1), 100)],
+      );
+      for (const row of rows) {
+        this.driver.run(
+          `UPDATE sync_outbox SET state = 'SYNCING', attempt_count = attempt_count + 1
+           WHERE operation_id = ? AND dairy_id = ? AND state IN ('PENDING', 'RETRY')`,
+          [row.operation_id, this.context.dairyId],
+        );
+        this.driver.run(
+          `UPDATE local_collections SET sync_status = 'SYNCING', sync_attempts = sync_attempts + 1
+           WHERE id = ? AND dairy_id = ?`,
+          [row.entity_id, this.context.dairyId],
+        );
+      }
+      return rows.map((row) => ({
+        operationId: row.operation_id,
+        dairyId: row.dairy_id,
+        deviceId: row.device_id,
+        entityType: row.entity_type,
+        entityId: row.entity_id,
+        operationType: row.operation_type,
+        schemaVersion: row.schema_version,
+        payload: JSON.parse(row.payload_json) as unknown,
+        payloadHash: row.payload_hash,
+        attemptCount: row.attempt_count + 1,
+        createdAt: row.created_at,
+      }));
+    });
+  }
+
+  requeueInterruptedOperations(): number {
+    const now = this.now().toISOString();
+    return this.driver.transaction(() => {
+      const operations = this.driver.all<{ entity_id: string }>(
+        `SELECT entity_id FROM sync_outbox WHERE dairy_id = ? AND state = 'SYNCING'`,
+        [this.context.dairyId],
+      );
+      this.driver.run(
+        `UPDATE sync_outbox SET state = 'RETRY', next_attempt_at = ?,
+         last_error_code = 'PROCESS_INTERRUPTED', last_error_message = 'Sync will resume automatically'
+         WHERE dairy_id = ? AND state = 'SYNCING'`,
+        [now, this.context.dairyId],
+      );
+      for (const operation of operations) {
+        this.driver.run(
+          `UPDATE local_collections SET sync_status = 'PENDING', last_sync_error = 'Sync will resume automatically'
+           WHERE id = ? AND dairy_id = ? AND sync_status = 'SYNCING'`,
+          [operation.entity_id, this.context.dairyId],
+        );
+      }
+      return operations.length;
+    });
+  }
+
+  async markSynced(operationId: string, serverId: string): Promise<void> {
+    const now = this.now().toISOString();
+    this.driver.transaction(() => {
+      const operation = this.driver.get<{ entity_id: string }>(
+        'SELECT entity_id FROM sync_outbox WHERE operation_id = ? AND dairy_id = ?',
+        [operationId, this.context.dairyId],
+      );
+      if (!operation) return;
+      this.driver.run(
+        `UPDATE sync_outbox SET state = 'SYNCED', acked_at = ?, last_error_code = NULL,
+         last_error_message = NULL WHERE operation_id = ? AND dairy_id = ?`,
+        [now, operationId, this.context.dairyId],
+      );
+      this.driver.run(
+        `UPDATE local_collections SET sync_status = 'SYNCED', server_id = ?, last_sync_error = NULL
+         WHERE id = ? AND dairy_id = ?`,
+        [serverId, operation.entity_id, this.context.dairyId],
+      );
+      this.driver.run(
+        `UPDATE local_loan_transactions SET sync_status = 'SYNCED'
+         WHERE dairy_id = ? AND collection_id = ?`,
+        [this.context.dairyId, operation.entity_id],
+      );
+    });
+  }
+
+  async markConflict(operationId: string, code: string, message: string): Promise<void> {
+    const operation = this.driver.get<{ entity_id: string }>(
+      'SELECT entity_id FROM sync_outbox WHERE operation_id = ? AND dairy_id = ?',
+      [operationId, this.context.dairyId],
+    );
+    if (!operation) return;
+    this.driver.run(
+      `UPDATE sync_outbox SET state = 'CONFLICT', last_error_code = ?, last_error_message = ?
+       WHERE operation_id = ? AND dairy_id = ?`,
+      [code.slice(0, 64), message.slice(0, 240), operationId, this.context.dairyId],
+    );
+    this.driver.run(
+      `UPDATE local_collections SET sync_status = 'CONFLICT', last_sync_error = ?
+       WHERE id = ? AND dairy_id = ?`,
+      [message.slice(0, 240), operation.entity_id, this.context.dairyId],
+    );
+  }
+
+  async scheduleRetry(operationId: string, code: string, message: string, retryAt: string): Promise<void> {
+    const operation = this.driver.get<{ entity_id: string }>(
+      'SELECT entity_id FROM sync_outbox WHERE operation_id = ? AND dairy_id = ?',
+      [operationId, this.context.dairyId],
+    );
+    if (!operation) return;
+    this.driver.run(
+      `UPDATE sync_outbox SET state = 'RETRY', next_attempt_at = ?, last_error_code = ?, last_error_message = ?
+       WHERE operation_id = ? AND dairy_id = ?`,
+      [retryAt, code.slice(0, 64), message.slice(0, 240), operationId, this.context.dairyId],
+    );
+    this.driver.run(
+      `UPDATE local_collections SET sync_status = 'PENDING', last_sync_error = ?
+       WHERE id = ? AND dairy_id = ?`,
+      [message.slice(0, 240), operation.entity_id, this.context.dairyId],
+    );
+  }
+
+  private getActiveRateChart(milkType: string, date: string, time: string): RateChartRow | undefined {
+    const at = Date.parse(dairyDateTimeToUtc(date, time));
+    const candidates = this.driver.all<RateChartRow>(
+      `SELECT id, rate_chart_id, chart_name, version, basis, milk_type,
+        effective_from, effective_until, entries_json
+       FROM local_rate_chart_versions
+       WHERE dairy_id = ? AND milk_type = ? AND active = 1
+       ORDER BY effective_from DESC`,
+      [this.context.dairyId, milkType],
+    );
+    return candidates.find((row) => {
+      const from = Date.parse(row.effective_from);
+      const until = row.effective_until === null ? Number.POSITIVE_INFINITY : Date.parse(row.effective_until);
+      return Number.isFinite(from) && from <= at && until > at;
+    });
+  }
+
+  private getActiveLoan(customerId: string): LoanRow | undefined {
+    return this.driver.get<LoanRow>(
+      `SELECT id, principal_amount, reduction_per_collection FROM local_loans
+       WHERE dairy_id = ? AND customer_id = ? AND status = 'ACTIVE'
+       ORDER BY created_at DESC LIMIT 1`,
+      [this.context.dairyId, customerId],
+    );
+  }
+
+  private loanBalance(loanId: string, principal: string): string {
+    const transactions = this.driver.all<LoanLedgerRow>(
+      `SELECT amount FROM local_loan_transactions WHERE dairy_id = ? AND loan_id = ?`,
+      [this.context.dairyId, loanId],
+    );
+    return sumMoney([principal, ...transactions.map((transaction) => transaction.amount)]);
+  }
+
+  private assertTenant(dairyId: string): void {
+    if (dairyId !== this.context.dairyId) throw new Error('Local data belongs to a different dairy');
+  }
+
+  private toSavedCollection(row: CollectionRow): SavedLocalCollection {
+    return {
+      id: row.id,
+      receiptNumber: row.receipt_number,
+      customerId: row.customer_id,
+      customerCode: row.customer_code,
+      customerName: row.customer_name,
+      collectionDate: row.collection_date,
+      collectionTime: row.collection_time,
+      shift: row.shift,
+      milkType: row.milk_type,
+      quantityLiters: row.quantity_liters,
+      fat: row.fat,
+      snf: row.snf,
+      clr: row.clr,
+      rate: row.rate,
+      grossAmount: row.gross_amount,
+      bonus: row.bonus,
+      reduction: row.reduction,
+      loanRecovery: row.loan_recovery,
+      otherAdjustment: row.other_adjustment,
+      netAmount: row.net_amount,
+      rateChartVersion: row.rate_chart_version,
+      syncStatus: row.sync_status,
+    };
+  }
+}
+
+export function createHashForOutbox(payloadJson: string): string {
+  return bytesToHex(sha256(utf8ToBytes(payloadJson)));
+}

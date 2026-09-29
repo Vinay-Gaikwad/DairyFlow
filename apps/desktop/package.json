@@ -1,0 +1,86 @@
+{
+  "name": "@dairyflow/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "package:win": "pnpm build && electron-builder --win nsis",
+    "lint": "eslint src electron.vite.config.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@dairyflow/auth": "workspace:*",
+    "@dairyflow/database": "workspace:*",
+    "@dairyflow/domain": "workspace:*",
+    "@dairyflow/printing": "workspace:*",
+    "@dairyflow/shared": "workspace:*",
+    "@dairyflow/sync-engine": "workspace:*",
+    "@dairyflow/types": "workspace:*",
+    "@dairyflow/utils": "workspace:*",
+    "@dairyflow/validation": "workspace:*",
+    "@hookform/resolvers": "^5.2.2",
+    "@supabase/supabase-js": "^2.57.4",
+    "@tanstack/react-query": "^5.90.2",
+    "better-sqlite3-multiple-ciphers": "^13.0.3",
+    "lucide-react": "^0.468.0",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "react-hook-form": "^7.63.0",
+    "zod": "^4.1.12"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.16",
+    "@types/react-dom": "^19.1.9",
+    "@vitejs/plugin-react": "^5.0.4",
+    "electron": "^38.8.6",
+    "electron-builder": "^26.0.12",
+    "electron-vite": "^5.0.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.1.9",
+    "vitest": "^3.2.7"
+  },
+  "build": {
+    "appId": "com.dairyflow.desktop",
+    "productName": "DairyFlow",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "out/**",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "**/*.node"
+    ],
+    "extraResources": [
+      {
+        "from": "../../packages/database/sqlite/001_local_first.sql",
+        "to": "database/001_local_first.sql"
+      },
+      {
+        "from": "../../packages/database/sqlite/002_operational.sql",
+        "to": "database/002_operational.sql"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    }
+  }
+}

@@ -1,0 +1,11 @@
+name = "dairyflow-api"
+main = "src/index.ts"
+compatibility_date = "2026-09-29"
+
+[vars]
+ALLOWED_ORIGINS = ""
+
+[[ratelimits]]
+name = "DAIRY_CODE_LIMITER"
+namespace_id = "2026092901"
+simple = { limit = 20, period = 60 }

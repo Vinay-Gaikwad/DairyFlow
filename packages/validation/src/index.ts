@@ -1,0 +1,141 @@
+import { z } from 'zod';
+import type { RateBasis, RateChartEntry } from '@dairyflow/types';
+
+const decimalText = z.string().trim().regex(/^-?\d+(\.\d{1,6})?$/, 'Enter a valid decimal number');
+const nonNegativeDecimal = z.string().trim().regex(/^\d+(\.\d{1,6})?$/, 'Enter a non-negative number');
+const positiveDecimal = nonNegativeDecimal.refine((value) => Number(value) > 0, 'Must be greater than zero');
+
+export const collectionDraftSchema = z.object({
+  customerId: z.uuid(),
+  collectionDate: z.iso.date(),
+  collectionTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/),
+  shift: z.enum(['MORNING', 'EVENING']),
+  milkType: z.string().trim().min(1).max(32),
+  quantityLiters: positiveDecimal,
+  fat: nonNegativeDecimal,
+  snf: nonNegativeDecimal.nullable(),
+  clr: nonNegativeDecimal.nullable(),
+  bonus: nonNegativeDecimal,
+  reduction: nonNegativeDecimal,
+  loanRecovery: nonNegativeDecimal,
+  otherAdjustment: decimalText,
+});
+
+export type CollectionDraft = z.infer<typeof collectionDraftSchema>;
+
+export const collectionDraftStorageSchema = z.object({
+  customerId: z.uuid().nullable(),
+  customerSearch: z.string().max(128),
+  collectionDate: z.string().max(16),
+  collectionTime: z.string().max(12),
+  shift: z.enum(['MORNING', 'EVENING']),
+  milkType: z.string().max(32),
+  quantityLiters: z.string().max(24),
+  fat: z.string().max(24),
+  snf: z.string().max(24),
+  clr: z.string().max(24),
+  bonus: z.string().max(24),
+  reduction: z.string().max(24),
+  loanRecoveryOverride: z.string().max(24),
+  otherAdjustment: z.string().max(24),
+}).strict();
+
+export const localCollectionInputSchema = collectionDraftSchema.extend({
+  draftId: z.uuid(),
+  dairyId: z.uuid(),
+  deviceId: z.uuid(),
+  userId: z.uuid(),
+  role: z.enum(['OWNER', 'MANAGER', 'OPERATOR']),
+  loanRecoveryOverride: nonNegativeDecimal.optional(),
+}).strict();
+
+export type LocalCollectionInput = z.infer<typeof localCollectionInputSchema>;
+
+export const customerCreateSchema = z.object({
+  customerCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{1,32}$/),
+  name: z.string().trim().min(1).max(120),
+  mobile: z.string().trim().max(32).nullable(),
+  address: z.string().trim().max(500).nullable(),
+  milkType: z.string().trim().min(1).max(32),
+  joiningDate: z.iso.date(),
+}).strict();
+
+export const settlementPaymentSchema = z.object({
+  amount: positiveDecimal,
+  mode: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'OTHER']),
+  reference: z.string().trim().max(120),
+}).strict();
+
+export function parseRateChartEntriesCsv(basis: RateBasis, value: string): RateChartEntry[] {
+  const lines = value.replace(/^\uFEFF/, '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (lines.length === 0) throw new Error('Add at least one rate row.');
+  const expectedColumns = basis === 'FAT_SNF' ? 3 : 2;
+  const first = lines[0]?.split(',').map((cell) => cell.trim().toUpperCase()) ?? [];
+  const hasHeader = first.join(',') === (basis === 'FAT' ? 'FAT,RATE' : basis === 'SNF' ? 'SNF,RATE' : 'FAT,SNF,RATE');
+  const dataLines = hasHeader ? lines.slice(1) : lines;
+  if (dataLines.length === 0) throw new Error('Add rate rows below the CSV header.');
+  if (dataLines.length > 10_000) throw new Error('A rate chart can contain at most 10,000 entries.');
+
+  const seen = new Set<string>();
+  return dataLines.map((line, index) => {
+    const columns = line.split(',').map((cell) => cell.trim());
+    if (columns.length !== expectedColumns) {
+      throw new Error(`Row ${index + (hasHeader ? 2 : 1)} must have ${expectedColumns} comma-separated values.`);
+    }
+    const fatValue = basis === 'SNF' ? null : columns[0];
+    const snfValue = basis === 'FAT' ? null : basis === 'SNF' ? columns[0] : columns[1];
+    const rateValue = columns[expectedColumns - 1];
+    const measurement = /^\d{1,3}(?:\.\d{1,3})?$/;
+    const rate = /^\d{1,6}(?:\.\d{1,4})?$/;
+    if ((fatValue !== null && !measurement.test(fatValue ?? '')) || (snfValue !== null && !measurement.test(snfValue ?? ''))) {
+      throw new Error(`Row ${index + (hasHeader ? 2 : 1)} has an invalid FAT or SNF value.`);
+    }
+    if (!rate.test(rateValue ?? '')) throw new Error(`Row ${index + (hasHeader ? 2 : 1)} has an invalid rate.`);
+    const key = `${fatValue === null ? '' : Number(fatValue)}|${snfValue === null ? '' : Number(snfValue)}`;
+    if (seen.has(key)) throw new Error(`Row ${index + (hasHeader ? 2 : 1)} repeats a FAT/SNF combination.`);
+    seen.add(key);
+    return { fat: fatValue ?? null, snf: snfValue ?? null, rate: rateValue ?? '' };
+  });
+}
+
+export const collectionSaveCommandSchema = z.object({
+  id: z.uuid(),
+  idempotencyKey: z.uuid(),
+  dairyId: z.uuid(),
+  customerId: z.uuid(),
+  deviceId: z.uuid(),
+  rateChartId: z.uuid(),
+  rateChartVersionId: z.uuid(),
+  rateChartVersion: z.number().int().positive(),
+  collectionDate: z.iso.date(),
+  collectionTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/),
+  shift: z.enum(['MORNING', 'EVENING']),
+  milkType: z.string().trim().min(1).max(32),
+  quantityLiters: positiveDecimal,
+  fat: nonNegativeDecimal,
+  snf: nonNegativeDecimal.nullable(),
+  clr: nonNegativeDecimal.nullable(),
+  rate: nonNegativeDecimal,
+  grossAmount: nonNegativeDecimal,
+  bonus: nonNegativeDecimal,
+  reduction: nonNegativeDecimal,
+  loanRecovery: nonNegativeDecimal,
+  otherAdjustment: decimalText,
+  netAmount: decimalText,
+  receiptNumber: z.string().min(8).max(128),
+});
+
+export const ipcCollectionCreateSchema = z.object({
+  draftId: z.uuid(),
+  dairyId: z.uuid(),
+  customerId: z.uuid(),
+  deviceId: z.uuid(),
+  collectionDate: z.iso.date(),
+  collectionTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/),
+  shift: z.enum(['MORNING', 'EVENING']),
+  milkType: z.string().trim().min(1).max(32),
+  quantityLiters: nonNegativeDecimal,
+  fat: nonNegativeDecimal,
+  snf: nonNegativeDecimal.nullable(),
+  clr: nonNegativeDecimal.nullable(),
+}).strict();
