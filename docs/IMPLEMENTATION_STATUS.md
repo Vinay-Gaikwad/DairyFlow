@@ -10,6 +10,7 @@ This status describes the code in this repository. Passing a local build does no
 - Windows desktop collection entry with decimal-safe rate and amount calculations, customer/rate-chart/loan mirrors, local receipt IDs, encrypted SQLite, saved drafts, persistent navigation, and an idempotent retry outbox.
 - Desktop customer and versioned rate-chart management, collection history, receipt preview/print/PDF, and 10-day settlement generation, finalization, payment entry, A5 preview/print/PDF.
 - Desktop loan accounts with audited creation, collection recovery, manual repayments, pause/resume/cancel, and ledger-derived balances.
+- Desktop collection reports grouped by customer, date, shift, or milk type, with date/customer filters, offline cache fallback, CSV export, and print-to-PDF.
 - Android Expo collection workflow with encrypted SQLite, cached reference data, offline session restoration, persistent navigation, queued collection sync, and automatic retry when connectivity returns.
 - Shared schemas, business calculations, sync protocol, tests, and Supabase migrations for tenant access, audit records, collection sync, rate-chart publishing, settlements, and payments.
 - Cloudflare Worker for rate-limited public dairy-code lookup.
@@ -19,7 +20,7 @@ This status describes the code in this repository. Passing a local build does no
 
 - Configure a real Supabase project, apply and validate every migration/RPC against PostgreSQL, create the first dairy and owner membership, and exercise RLS using separate tenant accounts.
 - Supply production Supabase and Cloudflare configuration. Configure OTP delivery, domains, backups, monitoring, and account recovery.
-- Finish reports/export screens, user/role management, printer preferences, dairy settings, and conflict review.
+- Extend reports to payments and loan reconciliation; add user/role management, printer preferences, dairy settings, and conflict review.
 - Implement Android settlement documents and system print/PDF sharing. Bluetooth ESC/POS requires a separate native adapter and hardware validation.
 - Add device-level testing for Android SQLCipher, interrupted sync, concurrent settlements/payments, printer dimensions, accessibility, and recovery from local database loss.
 - Sign the Windows installer and Android release bundle with owner-controlled release credentials. The local Windows installer is unsigned; the Android artifact from `assembleDebug` is a development build.

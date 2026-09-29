@@ -328,6 +328,32 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .loan-summary-card { padding: 12px 14px; }
   .loan-heading-actions { align-items: flex-end; flex-direction: column-reverse; }
 }
+.report-controls { margin: 12px 0; padding: 14px 16px; }
+.report-filter-row { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)) auto; align-items: end; gap: 10px; }
+.report-filter-row .field-label { display: flex; flex-direction: column; gap: 5px; color: #748198; font-size: 9px; }
+.report-filter-row input, .report-filter-row select { height: 34px; width: 100%; border: 1px solid #e1e6ee; border-radius: 7px; padding: 0 8px; background: #fff; color: #36435a; font-size: 10px; }
+.report-filter-row .primary-button { min-height: 34px; padding: 0 12px; font-size: 10px; white-space: nowrap; }
+.report-summary-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; margin-bottom: 12px; }
+.report-metric { display: flex; flex-direction: column; gap: 9px; padding: 13px 14px; border: 1px solid #e8ebf1; border-radius: 9px; background: #fff; }
+.report-metric span { color: #8793a6; font-size: 9px; }
+.report-metric strong { color: #2c394f; font-size: 15px; overflow-wrap: anywhere; }
+.report-results { margin-top: 0; }
+.report-actions { display: flex; gap: 6px; }
+.report-table { min-width: 750px; }
+.report-total-row td { border-top: 1px solid #e5e9f0; background: #fafbfe; color: #29364c; font-weight: 700; }
+@media (max-width: 1050px) {
+  .report-filter-row { grid-template-columns: repeat(2, minmax(140px, 1fr)); }
+  .report-summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media print {
+  body, .app-shell, .workspace { background: #fff !important; }
+  .sidebar, .topbar, .report-controls, .report-actions, .collection-page-heading .refresh-button { display: none !important; }
+  .workspace { width: 100% !important; margin: 0 !important; }
+  .dashboard-content { max-width: none !important; padding: 0 !important; }
+  .report-page { color: #111 !important; }
+  .report-summary-grid { grid-template-columns: repeat(5, 1fr) !important; }
+  .report-results, .report-metric { box-shadow: none !important; break-inside: avoid; }
+}
 @media (max-width: 1220px) {
   .collection-grid { grid-template-columns: minmax(0, 1.4fr) minmax(245px, .8fr); }
   .collection-form-card { padding: 15px; }

@@ -93,7 +93,7 @@ export const listCollectionsIpcSchema = z.object({
   offset: z.number().int().min(0).max(1_000_000).optional(),
 }).strict();
 export const navigationPageIpcSchema = z.object({
-  page: z.enum(['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans']),
+  page: z.enum(['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans', 'Reports']),
 }).strict();
 export const listLoansIpcSchema = z.object({ limit: z.number().int().min(1).max(2000).optional() }).strict();
 export const loanLedgerIpcSchema = z.object({

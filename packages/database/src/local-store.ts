@@ -186,7 +186,7 @@ export interface LocalCollectionQuote {
   chartName: string;
 }
 
-const navigationPages = ['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans', 'Collection', 'Records'] as const;
+const navigationPages = ['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans', 'Reports', 'Collection', 'Records'] as const;
 
 interface CollectionRow extends Record<string, unknown> {
   id: string;

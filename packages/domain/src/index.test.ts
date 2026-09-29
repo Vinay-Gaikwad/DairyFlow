@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateLoanRecovery, calculateMilkAmounts, calculateRate, sumMoney } from './index.js';
+import { aggregateCollectionReport, calculateLoanRecovery, calculateMilkAmounts, calculateRate, sumMoney } from './index.js';
 
 describe('calculateMilkAmounts', () => {
   it('uses decimal arithmetic and rounds money to paise', () => {
@@ -82,5 +82,18 @@ describe('calculateLoanRecovery', () => {
 describe('sumMoney', () => {
   it('totals large financial values without binary floating point drift', () => {
     expect(sumMoney(['999999999999.99', '0.01', '0.02'])).toBe('1000000000000.02');
+  });
+});
+
+describe('aggregateCollectionReport', () => {
+  it('groups customer collections with decimal-safe litres and financial totals', () => {
+    expect(aggregateCollectionReport([
+      { collectionDate: '2026-09-29', customerCode: '002', customerName: 'Meera', shift: 'EVENING', milkType: 'BUFFALO', quantityLiters: '1.10', grossAmount: '40.01', loanRecovery: '5.00', netAmount: '35.01' },
+      { collectionDate: '2026-09-29', customerCode: '001', customerName: 'Anita', shift: 'MORNING', milkType: 'COW', quantityLiters: '0.20', grossAmount: '6.01', loanRecovery: '0.00', netAmount: '6.01' },
+      { collectionDate: '2026-09-30', customerCode: '002', customerName: 'Meera', shift: 'MORNING', milkType: 'BUFFALO', quantityLiters: '0.30', grossAmount: '10.00', loanRecovery: '2.00', netAmount: '8.00' },
+    ], 'customer')).toEqual([
+      { key: '001\u0000Anita', label: '001 · Anita', collectionCount: 1, quantityLiters: '0.2', grossAmount: '6.01', loanRecovery: '0.00', netAmount: '6.01' },
+      { key: '002\u0000Meera', label: '002 · Meera', collectionCount: 2, quantityLiters: '1.4', grossAmount: '50.01', loanRecovery: '7.00', netAmount: '43.01' },
+    ]);
   });
 });
