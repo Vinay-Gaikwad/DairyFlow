@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  collectionDraftSchema, customerLoanCreateSchema, customerLoanPaymentSchema,
+  collectionDraftSchema, customerCreateSchema, customerLoanCreateSchema, customerLoanPaymentSchema,
   dairySettingsSchema, dairyUserGrantSchema, parseRateChartEntriesCsv,
 } from './index.js';
 
@@ -22,6 +22,25 @@ describe('collectionDraftSchema', () => {
       otherAdjustment: '0',
     });
     expect(parsed.success).toBe(false);
+  });
+});
+
+describe('customer form validation', () => {
+  it('normalizes customer codes and accepts optional contact details', () => {
+    expect(customerCreateSchema.parse({
+      customerCode: ' 001 ', name: ' Anita Rao ', mobile: null, address: null,
+      milkType: 'COW', joiningDate: '2026-09-29',
+    })).toMatchObject({ customerCode: '001', name: 'Anita Rao', mobile: null, address: null });
+  });
+
+  it('rejects invalid customer codes, empty names and invalid joining dates', () => {
+    const customer = {
+      customerCode: '001', name: 'Anita Rao', mobile: null, address: null,
+      milkType: 'COW', joiningDate: '2026-09-29',
+    };
+    expect(customerCreateSchema.safeParse({ ...customer, customerCode: '001 A' }).success).toBe(false);
+    expect(customerCreateSchema.safeParse({ ...customer, name: ' ' }).success).toBe(false);
+    expect(customerCreateSchema.safeParse({ ...customer, joiningDate: '29/09/2026' }).success).toBe(false);
   });
 });
 
