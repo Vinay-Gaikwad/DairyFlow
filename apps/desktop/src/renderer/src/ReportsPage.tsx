@@ -56,7 +56,7 @@ export function ReportsPage({ session }: { session: DairySession }) {
         setRecords([]); setCached(false);
       } else {
         const localRows = await window.dairyFlow.local.listCollections(500, 0);
-        setRecords(localRows.filter((row) => row.collectionDate >= fromDate && row.collectionDate <= toDate && (!customerId || row.customerId === customerId)).map((row) => ({
+        setRecords(localRows.filter((row) => !row.voidedAt && row.collectionDate >= fromDate && row.collectionDate <= toDate && (!customerId || row.customerId === customerId)).map((row) => ({
           id: row.id, receiptNumber: row.receiptNumber, customerId: row.customerId,
           collectionDate: row.collectionDate, customerCode: row.customerCode, customerName: row.customerName,
           shift: row.shift, milkType: row.milkType, quantityLiters: row.quantityLiters,
@@ -72,7 +72,7 @@ export function ReportsPage({ session }: { session: DairySession }) {
       setServerGroups(null);
       try {
         const localRows = await window.dairyFlow.local.listCollections(500, 0);
-        setRecords(localRows.filter((row) => row.collectionDate >= fromDate && row.collectionDate <= toDate && (!customerId || row.customerId === customerId)).map((row) => ({
+        setRecords(localRows.filter((row) => !row.voidedAt && row.collectionDate >= fromDate && row.collectionDate <= toDate && (!customerId || row.customerId === customerId)).map((row) => ({
           id: row.id, receiptNumber: row.receiptNumber, customerId: row.customerId,
           collectionDate: row.collectionDate, customerCode: row.customerCode, customerName: row.customerName,
           shift: row.shift, milkType: row.milkType, quantityLiters: row.quantityLiters,

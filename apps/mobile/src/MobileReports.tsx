@@ -76,7 +76,7 @@ export function MobileReports({ session }: { session: DairySession }) {
           setGroups(rows.map((row) => ({ key: row.report_key, label: row.report_label, collectionCount: Number(row.collection_count), quantityLiters: String(row.quantity_liters), grossAmount: String(row.gross_amount), loanRecovery: String(row.loan_recovery), netAmount: String(row.net_amount) })));
           setNotice('Complete report from the dairy server.');
         } else {
-          const rows = getMobileStore().listRecentCollections(500).filter((row) => row.collectionDate >= fromDate && row.collectionDate <= toDate && (!customerId || row.customerId === customerId));
+          const rows = getMobileStore().listRecentCollections(500).filter((row) => !row.voidedAt && row.collectionDate >= fromDate && row.collectionDate <= toDate && (!customerId || row.customerId === customerId));
           const records: CollectionReportRecord[] = rows.map((row) => ({
             collectionDate: row.collectionDate, customerCode: row.customerCode, customerName: row.customerName,
             shift: row.shift, milkType: row.milkType, quantityLiters: row.quantityLiters,
