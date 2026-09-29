@@ -393,3 +393,39 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .printer-test-actions { flex-direction: column; align-items: stretch; }
   .settings-form { padding: 14px; }
 }
+.sync-status-page { display: grid; gap: 15px; }
+.sync-status-page .collection-page-heading { margin-bottom: 1px; }
+.sync-now-button { min-height: 36px; padding: 0 13px; white-space: nowrap; }
+.sync-connectivity { display: flex; align-items: center; gap: 11px; padding: 13px 15px; border: 1px solid #dcefe4; border-radius: 10px; background: #f6fbf8; }
+.sync-connectivity.disconnected { border-color: #f0e4c9; background: #fffcf5; }
+.sync-connectivity > div { display: grid; gap: 4px; }
+.sync-connectivity strong { color: #40516b; font-size: 11px; }
+.sync-connectivity small { color: #8996a9; font-size: 9px; }
+.sync-connectivity .refresh-button { margin-left: auto; }
+.sync-feedback { display: flex; align-items: center; gap: 8px; margin: 0; border-radius: 8px; line-height: 1.5; }
+.sync-feedback svg { flex: none; }
+.sync-metric-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.sync-metric-card { min-height: 116px; padding: 14px; }
+.sync-metric-card .metric-value { margin-top: 9px; font-size: 22px; }
+.metric-icon.amber { background: #fff6e6; color: #c58d2d; }
+.metric-icon.red { background: #fff0ef; color: #d15d58; }
+.sync-overview-panel, .sync-conflicts-panel { margin-top: 0; }
+.sync-last-success { display: flex; align-items: center; gap: 11px; padding: 15px 18px; }
+.sync-last-success > div { display: grid; gap: 4px; }
+.sync-last-success span:not(.metric-icon) { color: #8e99aa; font-size: 9px; }
+.sync-last-success strong { color: #38465d; font-size: 11px; }
+.sync-issue-list { display: grid; }
+.sync-issue { display: flex; align-items: flex-start; gap: 12px; padding: 15px 18px; border-bottom: 1px solid #eff1f5; }
+.sync-issue:last-child { border-bottom: 0; }
+.sync-issue-icon { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 9px; background: #fff3ed; color: #c9754e; }
+.sync-issue-main { min-width: 0; flex: 1; }
+.sync-issue-title { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.sync-issue-title strong { overflow: hidden; color: #3f4c62; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+.sync-issue-title span { color: #758299; font-size: 9px; white-space: nowrap; }
+.sync-issue-main p { margin: 7px 0 5px; color: #8c5960; font-size: 10px; line-height: 1.5; }
+.sync-issue-main small { color: #9aa4b2; font-size: 8px; }
+.sync-retry-button { flex: none; }
+.sync-list-cap { margin: 0; padding: 0 18px 12px; color: #929daf; font-size: 9px; }
+@media (max-width: 1120px) {
+  .sync-metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

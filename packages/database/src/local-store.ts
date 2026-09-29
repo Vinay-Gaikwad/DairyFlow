@@ -174,6 +174,28 @@ export interface LocalDashboardMetrics {
   collectionCount: number;
 }
 
+export interface LocalSyncIssue {
+  operationId: string;
+  receiptNumber: string;
+  customerCode: string;
+  customerName: string;
+  netAmount: string;
+  attemptCount: number;
+  createdAt: string;
+  errorCode: string | null;
+  message: string | null;
+}
+
+export interface LocalSyncStatus {
+  pendingCount: number;
+  syncingCount: number;
+  retryCount: number;
+  conflictCount: number;
+  syncedCount: number;
+  lastSyncedAt: string | null;
+  conflicts: readonly LocalSyncIssue[];
+}
+
 export interface LocalCollectionQuote {
   rate: string;
   grossAmount: string;
@@ -186,7 +208,7 @@ export interface LocalCollectionQuote {
   chartName: string;
 }
 
-const navigationPages = ['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans', 'Reports', 'Settings', 'Users / Profile', 'Printers', 'Collection', 'Records'] as const;
+const navigationPages = ['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans', 'Reports', 'Sync status', 'Settings', 'Users / Profile', 'Printers', 'Collection', 'Records'] as const;
 
 interface CollectionRow extends Record<string, unknown> {
   id: string;
@@ -720,6 +742,66 @@ export class LocalDairyStore implements OutboxStore {
       [`navigation:${this.context.dairyId}:${this.context.userId}`],
     );
     return row && (navigationPages as readonly string[]).includes(row.value) ? row.value : null;
+  }
+
+  getSyncStatus(conflictLimit = 100): LocalSyncStatus {
+    const counts = this.driver.get<{
+      pending_count: number;
+      syncing_count: number;
+      retry_count: number;
+      conflict_count: number;
+      synced_count: number;
+      last_synced_at: string | null;
+    }>(
+      `SELECT
+        COALESCE(SUM(CASE WHEN state = 'PENDING' THEN 1 ELSE 0 END), 0) AS pending_count,
+        COALESCE(SUM(CASE WHEN state = 'SYNCING' THEN 1 ELSE 0 END), 0) AS syncing_count,
+        COALESCE(SUM(CASE WHEN state = 'RETRY' THEN 1 ELSE 0 END), 0) AS retry_count,
+        COALESCE(SUM(CASE WHEN state = 'CONFLICT' THEN 1 ELSE 0 END), 0) AS conflict_count,
+        COALESCE(SUM(CASE WHEN state = 'SYNCED' THEN 1 ELSE 0 END), 0) AS synced_count,
+        MAX(acked_at) AS last_synced_at
+       FROM sync_outbox WHERE dairy_id = ?`,
+      [this.context.dairyId],
+    );
+    const conflicts = this.driver.all<{
+      operation_id: string;
+      receipt_number: string;
+      customer_code: string;
+      customer_name: string;
+      net_amount: string;
+      attempt_count: number;
+      created_at: string;
+      last_error_code: string | null;
+      last_error_message: string | null;
+    }>(
+      `SELECT o.operation_id, c.receipt_number, cu.customer_code, cu.name AS customer_name, c.net_amount,
+        o.attempt_count, o.created_at, o.last_error_code, o.last_error_message
+       FROM sync_outbox AS o
+       JOIN local_collections AS c ON c.dairy_id = o.dairy_id AND c.id = o.entity_id
+       JOIN local_customers AS cu ON cu.dairy_id = c.dairy_id AND cu.id = c.customer_id
+       WHERE o.dairy_id = ? AND o.state = 'CONFLICT'
+       ORDER BY o.created_at DESC, o.operation_id DESC LIMIT ?`,
+      [this.context.dairyId, Math.min(Math.max(conflictLimit, 1), 200)],
+    );
+    return {
+      pendingCount: counts?.pending_count ?? 0,
+      syncingCount: counts?.syncing_count ?? 0,
+      retryCount: counts?.retry_count ?? 0,
+      conflictCount: counts?.conflict_count ?? 0,
+      syncedCount: counts?.synced_count ?? 0,
+      lastSyncedAt: counts?.last_synced_at ?? null,
+      conflicts: conflicts.map((row) => ({
+        operationId: row.operation_id,
+        receiptNumber: row.receipt_number,
+        customerCode: row.customer_code,
+        customerName: row.customer_name,
+        netAmount: row.net_amount,
+        attemptCount: row.attempt_count,
+        createdAt: row.created_at,
+        errorCode: row.last_error_code,
+        message: row.last_error_message,
+      })),
+    };
   }
 
   getDraft(draftId: string): unknown | null {

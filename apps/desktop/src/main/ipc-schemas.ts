@@ -105,7 +105,7 @@ export const listCollectionsIpcSchema = z.object({
   offset: z.number().int().min(0).max(1_000_000).optional(),
 }).strict();
 export const navigationPageIpcSchema = z.object({
-  page: z.enum(['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans', 'Reports', 'Settings', 'Users / Profile', 'Printers']),
+  page: z.enum(['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans', 'Reports', 'Sync status', 'Settings', 'Users / Profile', 'Printers']),
 }).strict();
 export const listLoansIpcSchema = z.object({ limit: z.number().int().min(1).max(2000).optional() }).strict();
 export const loanLedgerIpcSchema = z.object({
@@ -118,6 +118,7 @@ export const draftIpcSchema = z.object({
 }).strict();
 export const draftIdIpcSchema = z.object({ draftId: z.uuid() }).strict();
 export const outboxOperationIpcSchema = z.object({ operationId: z.uuid() }).strict();
+export const outboxStatusIpcSchema = z.object({ limit: z.number().int().min(1).max(200).optional() }).strict();
 export const outboxConflictIpcSchema = z.object({
   operationId: z.uuid(),
   code: z.string().min(1).max(64),

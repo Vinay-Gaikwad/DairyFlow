@@ -199,6 +199,36 @@ describe('LocalDairyStore', () => {
     expect(database.prepare('SELECT sync_status FROM local_collections').get()).toEqual({ sync_status: 'PENDING' });
   });
 
+  it('reports tenant-scoped queue totals and actionable conflict details', async () => {
+    const { store } = seedStore();
+    const saved = store.saveCollection(input());
+    const operation = (await store.claimBatch(20))[0]!;
+    expect(store.getSyncStatus()).toMatchObject({ pendingCount: 0, syncingCount: 1, conflictCount: 0, syncedCount: 0 });
+
+    await store.markConflict(operation.operationId, '42501', 'The dairy membership must be checked.');
+    expect(store.getSyncStatus()).toMatchObject({
+      pendingCount: 0,
+      syncingCount: 0,
+      retryCount: 0,
+      conflictCount: 1,
+      conflicts: [{
+        operationId: operation.operationId,
+        receiptNumber: saved.receiptNumber,
+        customerCode: '001',
+        customerName: 'Anita Rao',
+        netAmount: '40.16',
+        errorCode: '42501',
+        message: 'The dairy membership must be checked.',
+      }],
+    });
+
+    await store.scheduleRetry(operation.operationId, 'USER_RETRY', 'Retry requested', '2026-10-01T00:15:00.000Z');
+    expect(store.getSyncStatus()).toMatchObject({ retryCount: 1, conflictCount: 0, conflicts: [] });
+    const [retried] = await store.claimBatch(20);
+    await store.markSynced(retried!.operationId, retried!.entityId);
+    expect(store.getSyncStatus()).toMatchObject({ syncedCount: 1, lastSyncedAt: '2026-10-01T00:15:00.000Z' });
+  });
+
   it('keeps a 1,000-entry collection queue unique and retries one deferred operation exactly once', async () => {
     let now = new Date('2026-10-01T00:15:00.000Z');
     const { database, store } = seedStore('OWNER', () => now);

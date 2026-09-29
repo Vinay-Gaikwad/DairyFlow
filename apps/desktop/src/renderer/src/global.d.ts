@@ -9,6 +9,7 @@ import type {
   LocalCollectionQuote,
   LocalCustomerSearchResult,
   LocalDashboardMetrics,
+  LocalSyncStatus,
   RateChartVersionSnapshot,
   SavedLocalCollection,
 } from '@dairyflow/database';
@@ -60,6 +61,7 @@ declare global {
         quoteCollection(input: LocalCollectionInput): Promise<LocalCollectionQuote>;
         listCollections(limit?: number, offset?: number): Promise<readonly SavedLocalCollection[]>;
         getDashboardMetrics(date: string): Promise<LocalDashboardMetrics>;
+        getSyncStatus(limit?: number): Promise<LocalSyncStatus>;
         saveDraft(draftId: string, draft: unknown): Promise<void>;
         getDraft(draftId: string): Promise<unknown | null>;
         getNavigationPage(): Promise<string | null>;

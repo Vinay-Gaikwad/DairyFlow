@@ -15,6 +15,7 @@ This status describes the code in this repository. Passing a local build does no
 - Owner-managed dairy memberships with verified-phone access, role changes, suspension/restore, profile names, audit entries, and a last-active-owner guard.
 - Windows printer selection for 2×2 receipts and A5 statements, encrypted per-device preferences, opt-in silent printing, and customer-free test prints.
 - Offline stress coverage for 1,000 queued collections, bounded batch processing, deferred retry recovery, receipt uniqueness, and local dairy isolation; retry backoff remains within its configured cap.
+- Desktop Sync Status page with tenant-scoped pending/retry/conflict/synced counts, last successful sync, manual batch sync, and an immediate retry action for reviewed conflicts.
 - Desktop security review tightened packaged renderer trust and navigation, and migration `202609290007` restricts direct writes to audited financial RPCs. See `SECURITY_REVIEW.md` for scope and validation limits.
 - Android Expo collection workflow with encrypted SQLite, cached reference data, offline session restoration, persistent navigation, queued collection sync, and automatic retry when connectivity returns.
 - Shared schemas, business calculations, sync protocol, tests, and Supabase migrations for tenant access, audit records, collection sync, rate-chart publishing, settlements, and payments.
@@ -25,7 +26,7 @@ This status describes the code in this repository. Passing a local build does no
 
 - Configure a real Supabase project, apply and validate every migration/RPC (including `202609290007`) against PostgreSQL, create the first dairy and owner membership, and exercise RLS using separate tenant accounts.
 - Supply production Supabase and Cloudflare configuration. Configure OTP delivery, domains, backups, monitoring, and account recovery.
-- Extend reports to payments and loan reconciliation; add sync conflict review.
+- Extend reports to payment and loan reconciliation.
 - Implement Android settlement documents and system print/PDF sharing. Bluetooth ESC/POS requires a separate native adapter and hardware validation.
 - Add device-level testing for Android SQLCipher, interrupted sync, concurrent settlements/payments, printer dimensions, accessibility, and recovery from local database loss.
 - Sign the Windows installer and Android release bundle with owner-controlled release credentials. The local Windows installer is unsigned; the Android artifact from `assembleDebug` is a development build.

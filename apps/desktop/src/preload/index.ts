@@ -8,6 +8,7 @@ import type {
   LocalCustomerSearchResult,
   RateChartVersionSnapshot,
   LocalDashboardMetrics,
+  LocalSyncStatus,
   LocalCollectionQuote,
   SavedLocalCollection,
 } from '@dairyflow/database';
@@ -73,6 +74,7 @@ contextBridge.exposeInMainWorld('dairyFlow', {
     getDraft: (draftId: string): Promise<unknown | null> => ipcRenderer.invoke('dairyflow:local:draft:get', { draftId }),
     getNavigationPage: (): Promise<string | null> => ipcRenderer.invoke('dairyflow:local:navigation:get'),
     saveNavigationPage: (page: string): Promise<void> => ipcRenderer.invoke('dairyflow:local:navigation:set', { page }),
+    getSyncStatus: (limit = 100): Promise<LocalSyncStatus> => ipcRenderer.invoke('dairyflow:local:outbox:status', { limit }),
   },
   outbox: {
     claimBatch: (limit: number): Promise<readonly OutboxOperation[]> => ipcRenderer.invoke('dairyflow:local:outbox:claim', { limit }),

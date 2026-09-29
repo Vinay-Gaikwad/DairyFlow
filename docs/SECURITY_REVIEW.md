@@ -9,6 +9,7 @@ Scope: desktop Electron IPC and navigation, local outbox retry behavior, Supabas
 - Financial mutation permissions are revoked from `PUBLIC`, `anon`, and `authenticated` for settlement periods, bills, bill items, payments, loans, and loan transactions. Existing direct-write RLS policies are dropped in migration `202609290007_restrict_financial_table_writes.sql`. Reads remain available to authenticated members; writes continue through security-definer RPCs that enforce business rules and record audit events.
 - Local stress coverage now creates 1,000 collections, verifies receipt and outbox uniqueness, drains bounded batches, defers a transient retry, and confirms the exact operation becomes due once its retry time arrives. A separate test verifies cross-dairy reference data is rejected.
 - Retry delay is now bounded after jitter is applied, so the configured maximum backoff cannot be exceeded.
+- The desktop Sync Status screen reads queue counts and conflict details through dairy-scoped local queries. Its retry action only reschedules an existing operation ID; server authorization still decides whether the collection can sync.
 
 ## Controls confirmed in source
 

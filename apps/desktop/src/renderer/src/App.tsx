@@ -100,7 +100,7 @@ export default function App() {
         } else if (outboxResult.status === 'rejected') {
           setBackgroundSyncError('Pending collections could not sync. They will retry automatically.');
         } else if (outboxResult.value.conflicts > 0) {
-          setBackgroundSyncError('Some collections need attention. Review their sync status in Collection records.');
+          setBackgroundSyncError('Some collections need attention. Review them in Sync status.');
         } else if (outboxResult.value.retrying > 0) {
           setBackgroundSyncError('A connection issue delayed pending collection sync. It will retry automatically.');
         } else {

@@ -16,8 +16,9 @@ import { ReportsPage } from './ReportsPage.js';
 import { SettingsPage } from './SettingsPage.js';
 import { UsersProfilePage } from './UsersProfilePage.js';
 import { PrintersPage } from './PrintersPage.js';
+import { SyncStatusPage } from './SyncStatusPage.js';
 
-type DashboardPage = 'Dashboard' | 'Daily collection' | 'Collection records' | 'Customers' | 'Rate charts' | 'Payments / 10-Day Bills' | 'Loans' | 'Reports' | 'Settings' | 'Users / Profile' | 'Printers';
+type DashboardPage = 'Dashboard' | 'Daily collection' | 'Collection records' | 'Customers' | 'Rate charts' | 'Payments / 10-Day Bills' | 'Loans' | 'Reports' | 'Sync status' | 'Settings' | 'Users / Profile' | 'Printers';
 
 export function Dashboard({ session, onSessionUpdated, onSignOut, backgroundSyncError }: { session: DairySession; onSessionUpdated: (session: DairySession) => void; onSignOut: () => Promise<void>; backgroundSyncError: string | null }) {
   const [activePage, setActivePage] = useState<DashboardPage>('Dashboard');
@@ -27,7 +28,7 @@ export function Dashboard({ session, onSessionUpdated, onSignOut, backgroundSync
   useEffect(() => {
     let active = true;
     void window.dairyFlow.local.getNavigationPage().then((page) => {
-      if (active && page && ['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans', 'Reports', 'Settings', 'Users / Profile', 'Printers'].includes(page)) {
+      if (active && page && ['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans', 'Reports', 'Sync status', 'Settings', 'Users / Profile', 'Printers'].includes(page)) {
         setActivePage(page as DashboardPage);
       }
     }).catch(() => undefined);
@@ -60,6 +61,7 @@ export function Dashboard({ session, onSessionUpdated, onSignOut, backgroundSync
         <div className="sidebar-section-label section-spaced">COLLECTIONS</div>
         <button className={activePage === 'Daily collection' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('Daily collection')}><Milk size={17} /><span>Daily collection</span>{activePage === 'Daily collection' && <span className="nav-active-dot" />}</button>
         <button className={activePage === 'Collection records' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('Collection records')}><ClipboardList size={17} /><span>Records</span>{activePage === 'Collection records' && <span className="nav-active-dot" />}</button>
+        <button className={activePage === 'Sync status' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('Sync status')}><RefreshCw size={17} /><span>Sync status</span>{activePage === 'Sync status' && <span className="nav-active-dot" />}</button>
         <button className={activePage === 'Customers' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('Customers')}><Users size={17} /><span>Customers</span>{activePage === 'Customers' && <span className="nav-active-dot" />}</button>
         {(session.role === 'OWNER' || session.role === 'MANAGER') && <button className={activePage === 'Rate charts' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('Rate charts')}><Settings2 size={17} /><span>Rate charts</span>{activePage === 'Rate charts' && <span className="nav-active-dot" />}</button>}
         <div className="sidebar-section-label section-spaced">SETTLEMENTS</div>
@@ -100,9 +102,10 @@ export function Dashboard({ session, onSessionUpdated, onSignOut, backgroundSync
                   : activePage === 'Payments / 10-Day Bills' ? <SettlementsPage session={session} />
                     : activePage === 'Loans' ? <LoansPage session={session} />
                         : activePage === 'Reports' ? <ReportsPage session={session} />
-                          : activePage === 'Settings' ? <SettingsPage session={session} onSessionUpdated={onSessionUpdated} />
-                            : activePage === 'Users / Profile' ? <UsersProfilePage session={session} onSessionUpdated={onSessionUpdated} />
-                              : <PrintersPage />}
+                          : activePage === 'Sync status' ? <SyncStatusPage session={session} />
+                            : activePage === 'Settings' ? <SettingsPage session={session} onSessionUpdated={onSessionUpdated} />
+                              : activePage === 'Users / Profile' ? <UsersProfilePage session={session} onSessionUpdated={onSessionUpdated} />
+                                : <PrintersPage />}
         </div>
       </main>
     </div>

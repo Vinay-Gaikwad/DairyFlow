@@ -52,7 +52,7 @@ Offline authorization is bounded by a configured maximum duration and cached per
 
 ## Status model and user messaging
 
-Record status: `LOCAL_ONLY`, `PENDING`, `SYNCING`, `SYNCED`, `CONFLICT`, `FAILED`. The global state is `ONLINE`, `OFFLINE`, `SYNCING`, or `SYNC_ISSUE`, calculated from connectivity and queue state. Show pending/failed counts, last successful sync and retry action. Never show a network error as a failed local save. Safe messaging: “Saved on this device. It will sync automatically when the connection returns.”
+Record status: `LOCAL_ONLY`, `PENDING`, `SYNCING`, `SYNCED`, `CONFLICT`, `FAILED`. The global state is `ONLINE`, `OFFLINE`, `SYNCING`, or `SYNC_ISSUE`, calculated from connectivity and queue state. The desktop Sync Status page shows tenant-scoped pending, in-progress, retry, conflict, and synced counts plus the last successful sync time. “Sync now” processes the next 50 due records; background sync continues in bounded batches every 30 seconds and on reconnect. Conflict rows show their receipt, customer, amount, safe server reason, and a retry action that immediately queues the operation; if still connected, it attempts the next batch. Never show a network error as a failed local save. Safe messaging: “Saved on this device. It will sync automatically when the connection returns.”
 
 ## Drafts and navigation restoration
 
@@ -61,4 +61,3 @@ Collection form drafts are stored locally with updated time and tenant/user/devi
 ## Recovery and diagnostics
 
 Log operation ID, status transition, attempt count, duration, and redacted error category only. Avoid customer names, phone numbers, auth claims, full payloads, OTPs, and access tokens. A diagnostic export can include schema version, app/device version, pending operation IDs, and sanitized error codes. SQLite integrity checks and backup/export paths are documented separately. If storage is full or a transaction fails, do not claim success; preserve the form draft and report that the device could not persist the collection.
-

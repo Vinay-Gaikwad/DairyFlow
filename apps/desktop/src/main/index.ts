@@ -22,6 +22,7 @@ import {
   loanTransactionSnapshotsSchema,
   outboxConflictIpcSchema,
   outboxRetryIpcSchema,
+  outboxStatusIpcSchema,
   rateChartSnapshotsSchema,
   receiptPrintIpcSchema,
   printerSettingsIpcSchema,
@@ -377,6 +378,12 @@ ipcMain.handle('dairyflow:local:outbox:retry', async (event, input: unknown) => 
   assertTrustedSender(event.senderFrame?.url ?? '');
   const request = outboxRetryIpcSchema.parse(input);
   await localStore().scheduleRetry(request.operationId, request.code, request.message, request.retryAt);
+});
+
+ipcMain.handle('dairyflow:local:outbox:status', (event, input: unknown) => {
+  assertTrustedSender(event.senderFrame?.url ?? '');
+  const request = outboxStatusIpcSchema.parse(input);
+  return localStore().getSyncStatus(request.limit);
 });
 
 ipcMain.handle('dairyflow:printers:list', async (event) => {
