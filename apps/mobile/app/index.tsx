@@ -18,6 +18,7 @@ import { MobileSettlements } from '../src/MobileSettlements';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { renderDailyReceiptHtml, type DailyReceiptModel } from '@dairyflow/printing';
+import { MobileSyncStatus } from '../src/MobileSyncStatus';
 
 const contextKey = 'dairyflow.active-context';
 
@@ -201,7 +202,7 @@ function Login({ onSession }: { onSession: (session: DairySession) => void }) {
 }
 
 function Dashboard({ session, onSignOut, backgroundSyncError }: { session: DairySession; onSignOut: () => Promise<void>; backgroundSyncError: string | null }) {
-  const [page, setPage] = useState<'Dashboard' | 'Collection' | 'Records' | 'Payments / 10-Day Bills'>('Dashboard');
+  const [page, setPage] = useState<'Dashboard' | 'Collection' | 'Records' | 'Payments / 10-Day Bills' | 'Sync status'>('Dashboard');
   const queryClient = useQueryClient();
   const date = dairyLocalDate();
   const query = useQuery({
@@ -211,10 +212,10 @@ function Dashboard({ session, onSignOut, backgroundSyncError }: { session: Dairy
   useEffect(() => {
     try {
       const previous = getMobileStore().getNavigationPage();
-      if (previous === 'Dashboard' || previous === 'Collection' || previous === 'Records' || previous === 'Payments / 10-Day Bills') setPage(previous);
+      if (previous === 'Dashboard' || previous === 'Collection' || previous === 'Records' || previous === 'Payments / 10-Day Bills' || previous === 'Sync status') setPage(previous);
     } catch { /* Session activation owns any local database errors. */ }
   }, [session.dairyId, session.userId]);
-  const navigate = (next: 'Dashboard' | 'Collection' | 'Records' | 'Payments / 10-Day Bills') => {
+  const navigate = (next: 'Dashboard' | 'Collection' | 'Records' | 'Payments / 10-Day Bills' | 'Sync status') => {
     setPage(next);
     try { getMobileStore().saveNavigationPage(next); } catch { /* Current screen still remains available. */ }
   };
@@ -222,9 +223,9 @@ function Dashboard({ session, onSignOut, backgroundSyncError }: { session: Dairy
     <ScrollView style={styles.dashboardRoot} contentContainerStyle={styles.dashboardContent}>
       <View style={styles.dashboardTop}><View><Text style={styles.dashboardEyebrow}>DAIRYFLOW · OVERVIEW</Text><Text style={styles.dashboardTitle}>Good day.</Text></View><Pressable onPress={() => void onSignOut()} accessibilityLabel="Sign out" style={styles.signOutButton}><LogOut color="#758198" size={18} /></Pressable></View>
       <Text style={styles.dairyWelcome}>{session.dairyName}</Text>
-      <View style={styles.mobileNav}>
-        {(['Dashboard', 'Collection', 'Records', 'Payments / 10-Day Bills'] as const).map((item) => <Pressable key={item} onPress={() => navigate(item)} style={[styles.mobileNavItem, page === item && styles.mobileNavItemActive]}><Text style={[styles.mobileNavText, page === item && styles.mobileNavTextActive]}>{item === 'Collection' ? 'Collection' : item === 'Payments / 10-Day Bills' ? 'Bills' : item}</Text></Pressable>)}
-      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.mobileNavScroll} contentContainerStyle={styles.mobileNav}>
+        {(['Dashboard', 'Collection', 'Records', 'Payments / 10-Day Bills', 'Sync status'] as const).map((item) => <Pressable key={item} onPress={() => navigate(item)} style={[styles.mobileNavItem, page === item && styles.mobileNavItemActive]}><Text style={[styles.mobileNavText, page === item && styles.mobileNavTextActive]}>{item === 'Collection' ? 'Collection' : item === 'Payments / 10-Day Bills' ? 'Bills' : item === 'Sync status' ? 'Sync' : item}</Text></Pressable>)}
+      </ScrollView>
       {backgroundSyncError ? <Text style={styles.mobileSyncError}>Sync issue: {backgroundSyncError}</Text> : null}
       {page === 'Dashboard' ? <>
         <Metric label="Today's collection" value={query.isLoading ? '—' : `${query.data?.totalLiters ?? '0'} L`} caption={`${query.data?.collectionCount ?? 0} recorded entries`} icon={<Milk color="#4c68ee" size={18} />} />
@@ -234,7 +235,8 @@ function Dashboard({ session, onSignOut, backgroundSyncError }: { session: Dairy
         {query.isError ? <Text style={styles.message}>Unable to read the local dashboard. Reopen the app and try again.</Text> : null}
         <Pressable onPress={() => void queryClient.invalidateQueries({ queryKey: ['dashboard', session.dairyId, date] })} style={styles.refreshMobile}><RefreshCw color="#425ff0" size={16} /><Text style={styles.refreshText}>Refresh dashboard</Text></Pressable>
       </> : page === 'Collection' ? <MobileCollection session={session} onSaved={() => void queryClient.invalidateQueries({ queryKey: ['dashboard', session.dairyId, date] })} />
-        : page === 'Records' ? <MobileRecords /> : <MobileSettlements session={session} />}
+        : page === 'Records' ? <MobileRecords />
+          : page === 'Payments / 10-Day Bills' ? <MobileSettlements session={session} /> : <MobileSyncStatus session={session} />}
     </ScrollView>
   );
 }
@@ -460,8 +462,9 @@ const styles = StyleSheet.create({
   connectionText: { color: '#8d98aa', fontSize: 10 },
   refreshMobile: { minHeight: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 17, borderRadius: 9, backgroundColor: '#eef2ff' },
   refreshText: { color: '#405dec', fontSize: 11, fontWeight: '700' },
-  mobileNav: { flexDirection: 'row', gap: 7, marginBottom: 17, padding: 4, borderRadius: 11, backgroundColor: '#e9edf5' },
-  mobileNavItem: { flex: 1, minHeight: 35, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
+  mobileNavScroll: { flexGrow: 0, marginBottom: 17, borderRadius: 11, backgroundColor: '#e9edf5' },
+  mobileNav: { flexDirection: 'row', gap: 6, padding: 4 },
+  mobileNavItem: { minWidth: 72, minHeight: 38, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', borderRadius: 8 },
   mobileNavItemActive: { backgroundColor: '#fff', shadowColor: '#233456', shadowOpacity: .06, shadowRadius: 5, elevation: 1 },
   mobileNavText: { color: '#7b879b', fontSize: 10, fontWeight: '600' },
   mobileNavTextActive: { color: '#365cf5' },
