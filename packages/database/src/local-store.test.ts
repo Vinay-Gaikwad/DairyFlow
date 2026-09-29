@@ -136,6 +136,56 @@ describe('LocalDairyStore', () => {
     });
   });
 
+  it('aggregates dashboard ranges and daily chart points without floating-point money totals', () => {
+    const { store } = seedStore();
+    store.saveCollection(input({ draftId: generatedIds[0]!, collectionDate: '2026-09-30', collectionTime: '18:40', shift: 'EVENING' }));
+    store.saveCollection(input({ draftId: generatedIds[1]!, collectionDate: '2026-10-01' }));
+
+    expect(store.getDashboardMetrics('2026-09-30', '2026-10-01')).toMatchObject({
+      totalLiters: '2.5', totalPayable: '80.32', grossAmount: '80.32',
+      morningLiters: '1.25', eveningLiters: '1.25', collectionCount: 2,
+    });
+    expect(store.getDashboardTrend('2026-09-30', '2026-10-01')).toMatchObject([
+      { collectionDate: '2026-09-30', totalLiters: '1.25', totalPayable: '40.16', eveningLiters: '1.25', averageFat: '3.50' },
+      { collectionDate: '2026-10-01', totalLiters: '1.25', totalPayable: '40.16', morningLiters: '1.25', averageFat: '3.50' },
+    ]);
+  });
+
+  it('applies a server-acknowledged collection void locally only for a manager or owner', async () => {
+    const { database, driver, store } = seedStore();
+    driver.run(`INSERT INTO local_loans (
+      id, dairy_id, customer_id, loan_code, principal_amount, reduction_per_collection,
+      started_on, due_on, status, created_at, version
+    ) VALUES (?, ?, ?, 'L-VOID', '10.00', '10.00', '2026-09-01', NULL, 'ACTIVE', '2026-09-01T00:00:00.000Z', 1)`, [loanId, dairyId, customerId]);
+    const saved = store.saveCollection(input());
+    expect(saved.loanRecovery).toBe('10.00');
+    const [operation] = await store.claimBatch(10);
+    expect(operation).toBeDefined();
+    await store.markSynced(operation!.operationId, saved.id);
+    driver.run("UPDATE local_loans SET status = 'COMPLETED', version = 2 WHERE dairy_id = ? AND id = ?", [dairyId, loanId]);
+
+    expect(() => store.applyServerCollectionVoid(saved.id, '2026-10-01T01:00:00.000Z', 'Wrong customer', [{
+      id: generatedIds[4]!, dairyId, loanId, collectionId: saved.id, idempotencyKey: generatedIds[5]!,
+      kind: 'REVERSAL', amount: '-10.00', note: 'Malformed server reversal', createdBy: userId,
+      createdAt: '2026-10-01T01:00:00.000Z',
+    }])).toThrow(/invalid loan reversal/);
+    expect(store.listRecentCollections()[0]?.voidedAt).toBeNull();
+
+    expect(store.applyServerCollectionVoid(saved.id, '2026-10-01T01:00:00.000Z', 'Entered for the wrong customer', [{
+      id: generatedIds[4]!, dairyId, loanId, collectionId: saved.id, idempotencyKey: generatedIds[5]!,
+      kind: 'REVERSAL', amount: '10.00', note: 'Collection voided', createdBy: userId,
+      createdAt: '2026-10-01T01:00:00.000Z',
+    }], [{ id: loanId, status: 'ACTIVE', version: 3 }])).toBe(true);
+    expect(store.listRecentCollections()[0]?.voidedAt).toBe('2026-10-01T01:00:00.000Z');
+    expect(store.getDashboardMetrics('2026-10-01').collectionCount).toBe(0);
+    expect(store.listLoans()[0]).toMatchObject({ status: 'ACTIVE', outstanding: '10.00', version: 3 });
+    expect(store.listLoanLedger(loanId).map((row) => row.kind)).toContain('REVERSAL');
+    expect(database.prepare("SELECT action FROM local_audit_events WHERE action = 'COLLECTION_VOIDED'").get()).toEqual({ action: 'COLLECTION_VOIDED' });
+
+    const operatorStore = seedStore('OPERATOR').store;
+    expect(() => operatorStore.applyServerCollectionVoid(saved.id, '2026-10-01T01:00:00.000Z', 'Wrong customer')).toThrow(/owner or manager/);
+  });
+
   it('caps loan recovery at the ledger balance and only allows managers to override it', () => {
     const { database, driver, store } = seedStore('OPERATOR');
     driver.run(`INSERT INTO local_loans (

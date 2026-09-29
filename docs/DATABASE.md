@@ -70,6 +70,12 @@ The diagram omits several audit timestamps and composite key columns for readabi
 
 Financial amounts use `numeric(14,2)` for INR totals and `numeric(10,4)` for rates/measurements as configured; application calculations use decimal arithmetic and a dairy rounding policy. Dates are Postgres `date`; event instants are `timestamptz`, displayed in the dairy timezone. No business rule depends on a floating-point sum.
 
+## Collection voids
+
+Migration `202609290008_void_collection_rpc.sql` revokes direct client insert/update/delete privileges on `milk_collections` while retaining authenticated reads. A manager or owner calls `void_milk_collection(dairy_id, collection_id, reason)`; the transaction locks the collection, rejects an already-voided record or an item in a finalized bill, records the void actor/time/reason through the collection audit trigger, appends an opposite-signed `REVERSAL` transaction for every linked `COLLECTION_RECOVERY`, reopens a completed loan when its balance becomes positive, and regenerates the affected draft bill. Finalized statement snapshots and their payment history remain unchanged. The RPC returns the exact server-created reversal rows and any changed loan status/version so the local cache can converge without inventing ledger events.
+
+Both clients accept the void only after the RPC response matches the requested tenant and collection. Local collection status, server-sourced ledger rows, and a device audit marker are then written in one SQLite transaction. Voids are online-only; an unsynced/local-only collection cannot be voided.
+
 ## Tenant authorization and indexing
 
 Enable RLS on every exposed tenant table. A private-schema authorization helper checks `(select auth.uid())` against an active `dairy_users` row; policies always bind row `dairy_id` to that membership and operation-specific role. Use pinned empty `search_path` in every `SECURITY DEFINER` helper and fully qualify referenced relations. Do not expose a privileged helper as a public API function. Security-invoker views (or explicitly equivalent policies) are required for reports.
@@ -86,4 +92,3 @@ Indexes include:
 ## Migration and transaction policy
 
 Schema changes are ordered SQL files in `supabase/migrations`. Financial sync uses a Postgres RPC transaction that checks membership, validates tenant relationships, inserts the event and audit/ledger effects, and records the idempotency result atomically. The app does not use service-role access. Development fixtures belong under `supabase/seed` and are never production migration data.
-

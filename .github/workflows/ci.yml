@@ -67,14 +67,12 @@ jobs:
           packages: platform-tools
       - run: pnpm --filter @dairyflow/mobile exec expo prebuild --platform android --no-install
       - uses: actions/cache@v4
+        # Keep downloaded dependencies only; build intermediates filled the hosted runner disk.
+        continue-on-error: true
         with:
           path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            apps/mobile/android/.gradle
-            apps/mobile/android/.cxx
-            apps/mobile/android/build
-            apps/mobile/android/app/build
+            ~/.gradle/caches/modules-2/files-2.1
+            ~/.gradle/wrapper/dists
           key: ${{ runner.os }}-dairyflow-android-${{ hashFiles('pnpm-lock.yaml', 'apps/mobile/android/**/*.gradle*', 'apps/mobile/android/gradle.properties') }}
           restore-keys: |
             ${{ runner.os }}-dairyflow-android-

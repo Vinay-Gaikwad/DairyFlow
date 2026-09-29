@@ -160,6 +160,7 @@ export interface SavedLocalCollection {
   netAmount: string;
   rateChartVersion: number;
   syncStatus: SyncStatus;
+  voidedAt: string | null;
 }
 
 export interface LocalDashboardMetrics {
@@ -167,10 +168,27 @@ export interface LocalDashboardMetrics {
   totalCustomers: number;
   totalLiters: string;
   totalPayable: string;
+  grossAmount: string;
+  loanRecovery: string;
+  averageFat: string | null;
+  averageSnf: string | null;
   morningLiters: string;
   eveningLiters: string;
   cowLiters: string;
   buffaloLiters: string;
+  collectionCount: number;
+}
+
+export interface LocalDashboardDay {
+  collectionDate: string;
+  totalLiters: string;
+  totalPayable: string;
+  cowLiters: string;
+  buffaloLiters: string;
+  morningLiters: string;
+  eveningLiters: string;
+  averageFat: string | null;
+  averageSnf: string | null;
   collectionCount: number;
 }
 
@@ -232,6 +250,7 @@ interface CollectionRow extends Record<string, unknown> {
   net_amount: string;
   rate_chart_version: number;
   sync_status: SyncStatus;
+  voided_at: string | null;
   customer_code: string;
   customer_name: string;
 }
@@ -743,6 +762,7 @@ export class LocalDairyStore implements OutboxStore {
         netAmount: amounts.netAmount,
         rateChartVersion: chart.version,
         syncStatus: 'PENDING',
+        voidedAt: null,
       };
     });
   }
@@ -861,16 +881,80 @@ export class LocalDairyStore implements OutboxStore {
     return rows.map((row) => this.toSavedCollection(row));
   }
 
-  getDashboardMetrics(date: string): LocalDashboardMetrics {
+  applyServerCollectionVoid(
+    collectionId: string,
+    voidedAt: string,
+    reason: string,
+    loanReversals: readonly LoanTransactionSnapshot[] = [],
+    loanStatusUpdates: readonly { id: string; status: LoanSnapshot['status']; version: number }[] = [],
+  ): boolean {
+    if (!['OWNER', 'MANAGER'].includes(this.context.role)) throw new Error('Only an owner or manager can void a collection');
+    const normalizedReason = reason.trim();
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (!uuidPattern.test(collectionId) || normalizedReason.length < 3 || normalizedReason.length > 500 || !Number.isFinite(Date.parse(voidedAt))) {
+      throw new Error('A valid void reason and server timestamp are required');
+    }
+    if (loanReversals.some((transaction) =>
+      !uuidPattern.test(transaction.id) || !uuidPattern.test(transaction.loanId) || !uuidPattern.test(transaction.idempotencyKey)
+      || !uuidPattern.test(transaction.createdBy) || transaction.dairyId !== this.context.dairyId
+      || transaction.collectionId !== collectionId || transaction.kind !== 'REVERSAL'
+      || !/^\d{1,12}(\.\d{1,2})?$/.test(transaction.amount) || Number(transaction.amount) <= 0
+      || !Number.isFinite(Date.parse(transaction.createdAt))
+      || (transaction.note !== null && transaction.note.length > 500))) {
+      throw new Error('The server returned an invalid loan reversal for this collection');
+    }
+    if (loanStatusUpdates.some((loan) => !uuidPattern.test(loan.id)
+      || !['ACTIVE', 'COMPLETED', 'PAUSED', 'CANCELLED'].includes(loan.status)
+      || !Number.isInteger(loan.version) || loan.version < 1)) {
+      throw new Error('The server returned an invalid loan status update');
+    }
+    return this.driver.transaction(() => {
+      const result = this.driver.run(
+        `UPDATE local_collections SET voided_at = ?, updated_at = ?
+         WHERE dairy_id = ? AND id = ? AND sync_status = 'SYNCED' AND voided_at IS NULL`,
+        [voidedAt, voidedAt, this.context.dairyId, collectionId],
+      );
+      if (result.changes !== 1) return false;
+      for (const transaction of loanReversals) {
+        this.assertTenant(transaction.dairyId);
+        this.driver.run(`INSERT OR IGNORE INTO local_loan_transactions (
+          id, dairy_id, loan_id, collection_id, idempotency_key, kind, amount, note, created_by, created_at, sync_status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED')`, [
+          transaction.id, transaction.dairyId, transaction.loanId, transaction.collectionId,
+          transaction.idempotencyKey, transaction.kind, transaction.amount, transaction.note,
+          transaction.createdBy, transaction.createdAt,
+        ]);
+      }
+      for (const loan of loanStatusUpdates) {
+        this.driver.run(`UPDATE local_loans SET status = ?, version = ?
+          WHERE dairy_id = ? AND id = ? AND sync_status = 'SYNCED' AND version <= ?`, [
+          loan.status, loan.version, this.context.dairyId, loan.id, loan.version,
+        ]);
+      }
+      this.driver.run(
+        `INSERT INTO local_audit_events (id, dairy_id, actor_id, device_id, action, entity_type, entity_id, details_json, created_at)
+         VALUES (?, ?, ?, ?, 'COLLECTION_VOIDED', 'milk_collection', ?, ?, ?)`,
+        [this.newId(), this.context.dairyId, this.context.userId, this.context.deviceId, collectionId, JSON.stringify({ reason: normalizedReason, source: 'SERVER_ACKNOWLEDGED', loanReversalCount: loanReversals.length }), voidedAt],
+      );
+      return true;
+    });
+  }
+
+  getDashboardMetrics(startsOn: string, endsOn = startsOn): LocalDashboardMetrics {
     const collections = this.driver.all<{
       quantity_liters: string;
       net_amount: string;
+      gross_amount: string;
+      loan_recovery: string;
       shift: string;
       milk_type: string;
+      fat: string;
+      snf: string | null;
     }>(
-      `SELECT quantity_liters, net_amount, shift, milk_type FROM local_collections
-       WHERE dairy_id = ? AND collection_date = ? AND voided_at IS NULL`,
-      [this.context.dairyId, date],
+      `SELECT quantity_liters, net_amount, gross_amount, loan_recovery, shift, milk_type, fat, snf
+       FROM local_collections
+       WHERE dairy_id = ? AND collection_date BETWEEN ? AND ? AND voided_at IS NULL`,
+      [this.context.dairyId, startsOn, endsOn],
     );
     const customers = this.driver.get<{ active: number; total: number }>(
       `SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END), 0) AS active
@@ -884,12 +968,59 @@ export class LocalDairyStore implements OutboxStore {
       totalCustomers: customers?.total ?? 0,
       totalLiters: sumDecimals(collections.map((row) => row.quantity_liters)),
       totalPayable: sumMoney(collections.map((row) => row.net_amount)),
+      grossAmount: sumMoney(collections.map((row) => row.gross_amount)),
+      loanRecovery: sumMoney(collections.map((row) => row.loan_recovery)),
+      averageFat: collections.length ? Number(collections.reduce((sum, row) => sum + Number(row.fat), 0) / collections.length).toFixed(2) : null,
+      averageSnf: collections.some((row) => row.snf !== null)
+        ? Number(collections.filter((row) => row.snf !== null).reduce((sum, row) => sum + Number(row.snf), 0) / collections.filter((row) => row.snf !== null).length).toFixed(2)
+        : null,
       morningLiters: liters((row) => row.shift === 'MORNING'),
       eveningLiters: liters((row) => row.shift === 'EVENING'),
       cowLiters: liters((row) => row.milk_type === 'COW'),
       buffaloLiters: liters((row) => row.milk_type === 'BUFFALO'),
       collectionCount: collections.length,
     };
+  }
+
+  getDashboardTrend(startsOn: string, endsOn: string): readonly LocalDashboardDay[] {
+    const rows = this.driver.all<{
+      collection_date: string;
+      quantity_liters: string;
+      net_amount: string;
+      milk_type: string;
+      shift: string;
+      fat: string;
+      snf: string | null;
+    }>(
+      `SELECT collection_date, quantity_liters, net_amount, milk_type, shift, fat, snf
+       FROM local_collections
+       WHERE dairy_id = ? AND collection_date BETWEEN ? AND ? AND voided_at IS NULL
+       ORDER BY collection_date`,
+      [this.context.dairyId, startsOn, endsOn],
+    );
+    const grouped = new Map<string, (typeof rows)[number][]>();
+    for (const row of rows) {
+      const entries = grouped.get(row.collection_date) ?? [];
+      entries.push(row);
+      grouped.set(row.collection_date, entries);
+    }
+    const liters = (entries: readonly (typeof rows)[number][], predicate: (row: (typeof rows)[number]) => boolean) =>
+      sumDecimals(entries.filter(predicate).map((row) => row.quantity_liters));
+    return [...grouped.entries()].map(([collectionDate, entries]) => {
+      const withSnf = entries.filter((row) => row.snf !== null);
+      return {
+        collectionDate,
+        totalLiters: sumDecimals(entries.map((row) => row.quantity_liters)),
+        totalPayable: sumMoney(entries.map((row) => row.net_amount)),
+        cowLiters: liters(entries, (row) => row.milk_type === 'COW'),
+        buffaloLiters: liters(entries, (row) => row.milk_type === 'BUFFALO'),
+        morningLiters: liters(entries, (row) => row.shift === 'MORNING'),
+        eveningLiters: liters(entries, (row) => row.shift === 'EVENING'),
+        averageFat: Number(entries.reduce((sum, row) => sum + Number(row.fat), 0) / entries.length).toFixed(2),
+        averageSnf: withSnf.length ? Number(withSnf.reduce((sum, row) => sum + Number(row.snf), 0) / withSnf.length).toFixed(2) : null,
+        collectionCount: entries.length,
+      };
+    });
   }
 
   async claimBatch(limit: number): Promise<readonly OutboxOperation[]> {
@@ -1078,6 +1209,7 @@ export class LocalDairyStore implements OutboxStore {
       netAmount: row.net_amount,
       rateChartVersion: row.rate_chart_version,
       syncStatus: row.sync_status,
+      voidedAt: row.voided_at,
     };
   }
 }

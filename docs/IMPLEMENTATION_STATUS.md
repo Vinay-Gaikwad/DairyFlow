@@ -17,18 +17,19 @@ This status describes the code in this repository. Passing a local build does no
 - Windows printer selection for 2×2 receipts and A5 statements, encrypted per-device preferences, opt-in silent printing, and customer-free test prints.
 - Offline stress coverage for 1,000 queued collections, bounded batch processing, deferred retry recovery, receipt uniqueness, and local dairy isolation; retry backoff remains within its configured cap.
 - Desktop Sync Status page with tenant-scoped pending/retry/conflict/synced counts, last successful sync, manual batch sync, and an immediate retry action for reviewed conflicts.
-- Desktop security review tightened packaged renderer trust and navigation, and migration `202609290007` restricts direct writes to audited financial RPCs. See `SECURITY_REVIEW.md` for scope and validation limits.
+- Desktop security review tightened packaged renderer trust and navigation. Migrations `202609290007` and `202609290008` restrict financial writes to server RPCs; desktop and Android collection records expose a synced-record-only, reason-required void path that reverses linked loan recovery entries, protects finalized settlement snapshots, refreshes affected drafts, and applies the server response to the local financial cache. See `SECURITY_REVIEW.md` for scope and validation limits.
 - Android Expo collection workflow with encrypted SQLite, cached customer and versioned rate-chart data, offline session restoration, persistent navigation, cached customer search, manager-only online customer/rate-chart creation, offline loan balance/ledger views with audited online creation, repayment, and status actions, queued collection sync, automatic retry on reconnect, and a Sync Status screen with queue counts, last acknowledgement, manual batch sync, and conflict retry.
-- Android local collection receipts with 2×2 system printing/PDF sharing, plus a settlement page with tenant-scoped bill loading, statement generation, A5 system printing, and PDF sharing through the native share sheet. Settlements require a live server; payment ledgers are not cached offline.
+- Android local collection receipts with 2×2 system printing/PDF sharing, filtered local dashboard with daily milk/payable and FAT/SNF trends, local receipt history with search/date/shift/milk filters and paging, shared receipt print/PDF actions, and a manager-only online void action that reverses linked loan recoveries. Android collection, payment, and loan reports support server data, collection-cache fallback, CSV sharing, and print/PDF. Settlements require a live server; payment ledgers are not cached offline.
+- Android owner settings, profile editing, verified-phone membership grants, audited role changes and suspension/restore, plus Android system print-service test pages for 2×2 receipt and A5 layouts.
 - Shared schemas, business calculations, sync protocol, tests, and Supabase migrations for tenant access, audit records, collection sync, rate-chart publishing, settlements, and payments.
 - Cloudflare Worker for rate-limited public dairy-code lookup.
 - Windows installer configuration and CI definitions for type/lint/tests, Windows packaging, and Android native debug APK packaging.
 
 ## Still required for a production rollout
 
-- Configure a real Supabase project, apply and validate every migration/RPC (including `202609290007`) against PostgreSQL, create the first dairy and owner membership, and exercise RLS using separate tenant accounts.
+- Configure a real Supabase project, apply and validate every migration/RPC (including `202609290008`) against PostgreSQL, create the first dairy and owner membership, and exercise RLS using separate tenant accounts.
 - Supply production Supabase and Cloudflare configuration. Configure OTP delivery, domains, backups, monitoring, and account recovery.
-- Bluetooth ESC/POS requires a separate native adapter and hardware validation; verify Android print layout and share/save behavior on physical devices.
+- Bluetooth ESC/POS requires a separate native adapter and hardware validation; verify receipt void/recovery behavior, Android print layout and share/save behavior on physical devices.
 - Add device-level testing for Android SQLCipher, interrupted sync, concurrent settlements/payments, printer dimensions, accessibility, and recovery from local database loss.
 - Sign the Windows installer and Android release bundle with owner-controlled release credentials. The local Windows installer is unsigned; the Android artifact from `assembleDebug` is a development build.
 
@@ -53,4 +54,4 @@ cd apps/mobile/android
 
 The generated debug APK is at `apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk`.
 
-The local Windows native build was blocked by Ninja path-length failures in React Native C++ dependencies with Windows long paths disabled. CI targets `arm64-v8a` only because compiling every Android ABI exhausted the hosted runner's disk. The Linux CI APK build is the native APK verification path for this checkout.
+The local Windows native build was blocked by Ninja path-length failures in React Native C++ dependencies with Windows long paths disabled. CI targets `arm64-v8a` only because compiling every Android ABI exhausted the hosted runner's disk. The Android job caches downloaded dependencies only; cache upload is best-effort so runner storage pressure does not turn a successful APK build into a failed CI run. The Linux CI APK build is the native APK verification path for this checkout.

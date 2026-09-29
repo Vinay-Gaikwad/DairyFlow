@@ -69,6 +69,13 @@ contextBridge.exposeInMainWorld('dairyFlow', {
     saveCollection: (input: LocalCollectionInput): Promise<SavedLocalCollection> => ipcRenderer.invoke('dairyflow:local:collections:save', input),
     quoteCollection: (input: LocalCollectionInput): Promise<LocalCollectionQuote> => ipcRenderer.invoke('dairyflow:local:collections:quote', input),
     listCollections: (limit = 100, offset = 0): Promise<readonly SavedLocalCollection[]> => ipcRenderer.invoke('dairyflow:local:collections:list', { limit, offset }),
+    applyCollectionVoid: (input: {
+      collectionId: string;
+      voidedAt: string;
+      reason: string;
+      loanReversals: readonly LoanTransactionSnapshot[];
+      loanStatusUpdates: readonly { id: string; status: LoanSnapshot['status']; version: number }[];
+    }): Promise<boolean> => ipcRenderer.invoke('dairyflow:local:collections:voided', input),
     getDashboardMetrics: (date: string): Promise<LocalDashboardMetrics> => ipcRenderer.invoke('dairyflow:local:dashboard:metrics', { date }),
     saveDraft: (draftId: string, draft: unknown): Promise<void> => ipcRenderer.invoke('dairyflow:local:draft:save', { draftId, draft }),
     getDraft: (draftId: string): Promise<unknown | null> => ipcRenderer.invoke('dairyflow:local:draft:get', { draftId }),

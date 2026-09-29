@@ -38,6 +38,8 @@ sequenceDiagram
 
 The server RPC is idempotent: first request stores one operation and response; the same key and same hash returns the prior response; the same key with a different hash is rejected and audited. Unique `(dairy_id, operation_id)` and entity IDs provide a second duplicate barrier. Financial write RPCs execute inside one server transaction. Retries use bounded exponential backoff with jitter; auth refresh, app launch/resume, and connectivity restoration trigger queue processing. A per-dairy/device lease prevents overlapping local processors.
 
+Voiding is an online-only manager/owner operation. `void_milk_collection` requires a reason, refuses collections in finalized bills, records the void audit event, inserts reversing loan-ledger entries for any collection recovery, reopens a loan automatically if that reversal restores its balance, and regenerates an affected draft bill snapshot. The client applies the acknowledged void and exact server-created loan reversal rows to SQLite in one transaction; a disconnected device cannot locally void a financial collection.
+
 ## Pull and conflict policy
 
 Configuration/reference data (customers, active rate versions, settings) pulls by server `updated_at` plus stable ID cursor. Local edits carry the version they started from. Server updates with a changed base version become explicit configuration conflicts; no silent last-write-wins for customer/rate/payment/loan fields. Financial collection, payment, and loan ledger events are append-oriented. Corrections create explicit server-authorized adjustment/void events. Settlements snapshot included events and remain reproducible after later corrections.

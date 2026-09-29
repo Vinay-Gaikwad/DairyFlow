@@ -1,14 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Download, LoaderCircle, Printer, Search, X } from 'lucide-react';
 import { formatInr } from '@dairyflow/utils';
 import type { DairySession } from '@dairyflow/shared';
 import type { SavedLocalCollection } from '@dairyflow/database';
 import type { DailyReceiptModel } from '@dairyflow/printing';
 import { renderDailyReceiptHtml } from '@dairyflow/printing';
+import { parseCollectionVoidResponse } from './collection-void.js';
+import { supabase } from './supabase.js';
 
 const pageSize = 100;
 
 export function CollectionRecords({ session }: { session: DairySession }) {
+  const queryClient = useQueryClient();
   const [rows, setRows] = useState<readonly SavedLocalCollection[]>([]);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<SavedLocalCollection | null>(null);
@@ -17,6 +21,9 @@ export function CollectionRecords({ session }: { session: DairySession }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [printMessage, setPrintMessage] = useState('');
+  const [voidReason, setVoidReason] = useState('');
+  const [voiding, setVoiding] = useState(false);
+  const canVoid = session.role === 'OWNER' || session.role === 'MANAGER';
 
   const loadFirstPage = async () => {
     setLoading(true);
@@ -80,15 +87,46 @@ export function CollectionRecords({ session }: { session: DairySession }) {
   } : null;
 
   const print = async () => {
-    if (!model) return;
+    if (!model || selected?.voidedAt) return;
     const success = await window.dairyFlow.printDailyReceipt(model).catch(() => false);
     setPrintMessage(success ? 'Print dialog closed.' : 'No printer completed this job.');
   };
 
   const exportPdf = async () => {
-    if (!model) return;
+    if (!model || selected?.voidedAt) return;
     const result = await window.dairyFlow.exportDailyReceiptPdf(model).catch(() => 'FAILED' as const);
     setPrintMessage(result === 'SAVED' ? 'Receipt PDF saved.' : result === 'CANCELLED' ? 'PDF save cancelled.' : 'Receipt PDF could not be saved.');
+  };
+
+  const voidCollection = async () => {
+    if (!selected || !canVoid || selected.syncStatus !== 'SYNCED' || selected.voidedAt || voiding) return;
+    const reason = voidReason.trim();
+    if (reason.length < 3 || reason.length > 500) { setError('Enter a void reason between 3 and 500 characters.'); return; }
+    if (!supabase || !navigator.onLine) { setError('Connect to the dairy server before voiding a financial record.'); return; }
+    if (!window.confirm('Void this collection? The server will keep and audit the record. Collections included in a finalized settlement cannot be voided.')) return;
+
+    setVoiding(true); setError(''); setPrintMessage('');
+    try {
+      const { data, error: voidError } = await supabase.rpc('void_milk_collection', {
+        p_dairy_id: session.dairyId, p_collection_id: selected.id, p_reason: reason,
+      });
+      if (voidError) {
+        if (voidError.code === '42501') throw new Error('Only a dairy owner or manager can void collections.');
+        if (voidError.code === '22023' && voidError.message.toLowerCase().includes('finalized')) throw new Error('This collection belongs to a finalized settlement and cannot be voided.');
+        throw new Error('The server could not void this collection. Check its status and reason.');
+      }
+      const localSnapshot = parseCollectionVoidResponse(data, selected.id, session.dairyId, reason);
+      const saved = await window.dairyFlow.local.applyCollectionVoid(localSnapshot);
+      if (!saved) throw new Error('The server voided this collection, but its local cache could not be updated. Refresh collection records before continuing.');
+      const updated = { ...selected, voidedAt: localSnapshot.voidedAt };
+      setRows((current) => current.map((row) => row.id === selected.id ? { ...row, voidedAt: localSnapshot.voidedAt } : row));
+      setSelected(updated);
+      setVoidReason('');
+      setPrintMessage('Collection voided and audited on the server. Any affected draft statement was refreshed.');
+      await queryClient.invalidateQueries({ queryKey: ['dashboard', session.dairyId] });
+    } catch (reasonError) {
+      setError(reasonError instanceof Error ? reasonError.message : 'The collection could not be voided.');
+    } finally { setVoiding(false); }
   };
 
   return (
@@ -97,10 +135,10 @@ export function CollectionRecords({ session }: { session: DairySession }) {
       {error && <div className="inline-error" role="alert"><AlertCircle size={15} />{error}</div>}
       <section className="panel module-panel">
         <div className="panel-heading"><div><h2>Daily collection records</h2><p>{rows.length} local entries loaded</p></div><span className={`save-state ${navigator.onLine ? 'network-on' : 'network-off'}`}><span />{navigator.onLine ? 'Device status current' : 'Offline records'}</span></div>
-        {loading && rows.length === 0 ? <div className="collection-loading"><LoaderCircle className="spin" size={19} /> Loading local records…</div> : visible.length ? <div className="module-table-wrap"><table className="module-table collection-records-table"><thead><tr><th>Date / time</th><th>Receipt</th><th>Customer</th><th>Shift</th><th>Milk</th><th>Qty</th><th>FAT</th><th>Rate</th><th>Net</th><th>Sync</th><th /></tr></thead><tbody>{visible.map((row) => <tr key={row.id}><td>{row.collectionDate.split('-').reverse().join('/')}<small>{row.collectionTime}</small></td><td className="customer-code-cell">{row.receiptNumber}</td><td>{row.customerCode}<small>{row.customerName}</small></td><td>{row.shift === 'MORNING' ? 'Morning' : 'Evening'}</td><td>{row.milkType}</td><td>{row.quantityLiters} L</td><td>{row.fat}</td><td>₹{row.rate}</td><td className="amount-cell">{formatInr(row.netAmount)}</td><td><span className={`status-pill ${row.syncStatus === 'SYNCED' ? 'good' : row.syncStatus === 'CONFLICT' || row.syncStatus === 'FAILED' ? 'bad' : 'pending'}`}>{row.syncStatus}</span></td><td><button className="table-action" onClick={() => { setSelected(row); setPrintMessage(''); }} aria-label={`View and print receipt ${row.receiptNumber}`}><Printer size={15} /></button></td></tr>)}</tbody></table></div> : <div className="empty-state"><span className="empty-icon"><Search size={19} /></span><strong>{query ? 'No matching records' : 'No collection records yet'}</strong><p>{query ? 'Try searching by receipt number, customer code, name or date.' : 'Collections saved on this device will appear here.'}</p></div>}
+        {loading && rows.length === 0 ? <div className="collection-loading"><LoaderCircle className="spin" size={19} /> Loading local records…</div> : visible.length ? <div className="module-table-wrap"><table className="module-table collection-records-table"><thead><tr><th>Date / time</th><th>Receipt</th><th>Customer</th><th>Shift</th><th>Milk</th><th>Qty</th><th>FAT</th><th>Rate</th><th>Net</th><th>Sync</th><th /></tr></thead><tbody>{visible.map((row) => <tr key={row.id}><td>{row.collectionDate.split('-').reverse().join('/')}<small>{row.collectionTime}</small></td><td className="customer-code-cell">{row.receiptNumber}</td><td>{row.customerCode}<small>{row.customerName}</small></td><td>{row.shift === 'MORNING' ? 'Morning' : 'Evening'}</td><td>{row.milkType}</td><td>{row.quantityLiters} L</td><td>{row.fat}</td><td>₹{row.rate}</td><td className="amount-cell">{formatInr(row.netAmount)}</td><td><span className={`status-pill ${row.voidedAt ? 'bad' : row.syncStatus === 'SYNCED' ? 'good' : row.syncStatus === 'CONFLICT' || row.syncStatus === 'FAILED' ? 'bad' : 'pending'}`}>{row.voidedAt ? 'VOIDED' : row.syncStatus}</span></td><td><button className="table-action" onClick={() => { setSelected(row); setVoidReason(''); setPrintMessage(''); setError(''); }} aria-label={`View and print receipt ${row.receiptNumber}`}><Printer size={15} /></button></td></tr>)}</tbody></table></div> : <div className="empty-state"><span className="empty-icon"><Search size={19} /></span><strong>{query ? 'No matching records' : 'No collection records yet'}</strong><p>{query ? 'Try searching by receipt number, customer code, name or date.' : 'Collections saved on this device will appear here.'}</p></div>}
         {hasMore && <div className="pagination-row"><span>Showing {rows.length} recent records</span><button className="secondary-button" onClick={() => void loadMore()} disabled={loading}>{loading ? 'Loading…' : 'Load more'}</button></div>}
       </section>
-      {selected && model && <div className="receipt-dialog" role="dialog" aria-modal="true" aria-label="Collection receipt"><div className="receipt-dialog-card"><div className="receipt-dialog-head"><div><h2>Collection receipt</h2><p>{selected.receiptNumber}</p></div><button className="icon-button" onClick={() => setSelected(null)} aria-label="Close receipt"><X size={17} /></button></div><div className="receipt-dialog-body"><iframe title="2 inch by 2 inch receipt preview" className="receipt-preview" sandbox="" srcDoc={renderDailyReceiptHtml(model)} /><div className="receipt-summary"><span>Customer<strong>{selected.customerName}</strong></span><span>Net payable<strong>{formatInr(selected.netAmount)}</strong></span><span>Sync status<strong className="sync-pending-label">{selected.syncStatus}</strong></span></div></div><div className="receipt-dialog-actions"><button className="secondary-button" onClick={() => setSelected(null)}>Close</button><button className="secondary-button" onClick={() => void exportPdf()}><Download size={15} /> Save PDF</button><button className="primary-button" onClick={() => void print()}><Printer size={16} /> Print receipt</button></div>{printMessage && <div className="receipt-print-message">{printMessage}</div>}</div></div>}
+      {selected && model && <div className="receipt-dialog" role="dialog" aria-modal="true" aria-label="Collection receipt"><div className="receipt-dialog-card"><div className="receipt-dialog-head"><div><h2>{selected.voidedAt ? 'Voided collection receipt' : 'Collection receipt'}</h2><p>{selected.receiptNumber}</p></div><button className="icon-button" onClick={() => setSelected(null)} aria-label="Close receipt"><X size={17} /></button></div><div className="receipt-dialog-body"><iframe title="2 inch by 2 inch receipt preview" className="receipt-preview" sandbox="" srcDoc={renderDailyReceiptHtml(model)} /><div className="receipt-summary"><span>Customer<strong>{selected.customerName}</strong></span><span>Net payable<strong>{formatInr(selected.netAmount)}</strong></span><span>Record status<strong className="sync-pending-label">{selected.voidedAt ? 'VOIDED' : selected.syncStatus}</strong></span></div></div>{canVoid && !selected.voidedAt && <div className="collection-void-controls"><label className="field-label">Void reason<textarea rows={2} maxLength={500} value={voidReason} onChange={(event) => setVoidReason(event.target.value)} placeholder="Explain why this collection should be voided" disabled={voiding || selected.syncStatus !== 'SYNCED'} /></label><div className="module-dialog-actions"><span className="muted-copy">Only synced records can be voided. Finalized bills are protected.</span><button className="danger-button" onClick={() => void voidCollection()} disabled={voiding || selected.syncStatus !== 'SYNCED' || !navigator.onLine}>{voiding ? <LoaderCircle className="spin" size={15} /> : null}{voiding ? 'Voiding…' : 'Void collection'}</button></div></div>}<div className="receipt-dialog-actions"><button className="secondary-button" onClick={() => setSelected(null)}>Close</button><button className="secondary-button" disabled={Boolean(selected.voidedAt)} onClick={() => void exportPdf()}><Download size={15} /> Save PDF</button><button className="primary-button" disabled={Boolean(selected.voidedAt)} onClick={() => void print()}><Printer size={16} /> Print receipt</button></div>{printMessage && <div className="receipt-print-message">{printMessage}</div>}</div></div>}
     </section>
   );
 }

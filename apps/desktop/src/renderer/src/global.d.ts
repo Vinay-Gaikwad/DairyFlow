@@ -60,6 +60,13 @@ declare global {
         saveCollection(input: LocalCollectionInput): Promise<SavedLocalCollection>;
         quoteCollection(input: LocalCollectionInput): Promise<LocalCollectionQuote>;
         listCollections(limit?: number, offset?: number): Promise<readonly SavedLocalCollection[]>;
+        applyCollectionVoid(input: {
+          collectionId: string;
+          voidedAt: string;
+          reason: string;
+          loanReversals: readonly LoanTransactionSnapshot[];
+          loanStatusUpdates: readonly { id: string; status: LoanSnapshot['status']; version: number }[];
+        }): Promise<boolean>;
         getDashboardMetrics(date: string): Promise<LocalDashboardMetrics>;
         getSyncStatus(limit?: number): Promise<LocalSyncStatus>;
         saveDraft(draftId: string, draft: unknown): Promise<void>;

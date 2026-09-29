@@ -9,6 +9,7 @@ import { LocalDairyStore, type LocalSqliteDriver } from '@dairyflow/database/loc
 import { renderDailyReceiptHtml, renderSettlementStatementHtml } from '@dairyflow/printing';
 import {
   collectionInputIpcSchema,
+  collectionVoidLocalIpcSchema,
   customerSnapshotsSchema,
   dairyContextSchema,
   dairyLookupIpcSchema,
@@ -325,6 +326,15 @@ ipcMain.handle('dairyflow:local:collections:list', (event, input: unknown) => {
   assertTrustedSender(event.senderFrame?.url ?? '');
   const request = listCollectionsIpcSchema.parse(input);
   return localStore().listRecentCollections(request.limit, request.offset);
+});
+
+ipcMain.handle('dairyflow:local:collections:voided', (event, input: unknown) => {
+  assertTrustedSender(event.senderFrame?.url ?? '');
+  if (!activeContext || !['OWNER', 'MANAGER'].includes(activeContext.role)) throw new Error('Only an owner or manager can void a collection');
+  const request = collectionVoidLocalIpcSchema.parse(input);
+  return localStore().applyServerCollectionVoid(
+    request.collectionId, request.voidedAt, request.reason, request.loanReversals, request.loanStatusUpdates,
+  );
 });
 
 ipcMain.handle('dairyflow:local:dashboard:metrics', (event, input: unknown) => {

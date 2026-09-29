@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, AppState, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Check, LogOut, Milk, RefreshCw, ShieldCheck, Users } from 'lucide-react-native';
+import { useQueryClient } from '@tanstack/react-query';
+import { ArrowRight, Check, LogOut, Milk, ShieldCheck } from 'lucide-react-native';
 import * as SecureStore from 'expo-secure-store';
 import * as Network from 'expo-network';
 import { getDairyMembership, requestPhoneOtp, resolveDairyCode, verifyOtpAndMembership } from '@dairyflow/auth';
@@ -22,6 +22,12 @@ import { MobileSyncStatus } from '../src/MobileSyncStatus';
 import { MobileCustomers } from '../src/MobileCustomers';
 import { MobileLoans } from '../src/MobileLoans';
 import { MobileRateCharts } from '../src/MobileRateCharts';
+import { MobileDashboard } from '../src/MobileDashboard';
+import { MobileReports } from '../src/MobileReports';
+import { MobileSettings } from '../src/MobileSettings';
+import { MobileUsersProfile } from '../src/MobileUsersProfile';
+import { MobilePrinters } from '../src/MobilePrinters';
+import { MobileRecords } from '../src/MobileRecords';
 
 const contextKey = 'dairyflow.active-context';
 
@@ -132,7 +138,7 @@ export default function IndexScreen() {
   };
 
   if (restoring) return <View style={[styles.center, { paddingTop: insets.top }]}><ActivityIndicator color="#365cf5" /><Text style={styles.muted}>Restoring secure session…</Text></View>;
-  return session ? <Dashboard session={session} onSignOut={signOut} backgroundSyncError={backgroundSyncError} /> : <Login onSession={setSession} />;
+  return session ? <Dashboard session={session} onSignOut={signOut} onSessionUpdated={setSession} backgroundSyncError={backgroundSyncError} /> : <Login onSession={setSession} />;
 }
 
 function Login({ onSession }: { onSession: (session: DairySession) => void }) {
@@ -204,21 +210,17 @@ function Login({ onSession }: { onSession: (session: DairySession) => void }) {
   );
 }
 
-function Dashboard({ session, onSignOut, backgroundSyncError }: { session: DairySession; onSignOut: () => Promise<void>; backgroundSyncError: string | null }) {
-  const [page, setPage] = useState<'Dashboard' | 'Collection' | 'Records' | 'Customers' | 'Rate charts' | 'Payments / 10-Day Bills' | 'Loans' | 'Sync status'>('Dashboard');
+function Dashboard({ session, onSignOut, onSessionUpdated, backgroundSyncError }: { session: DairySession; onSignOut: () => Promise<void>; onSessionUpdated: (session: DairySession) => void; backgroundSyncError: string | null }) {
+  type MobilePage = 'Dashboard' | 'Collection' | 'Records' | 'Customers' | 'Rate charts' | 'Payments / 10-Day Bills' | 'Loans' | 'Reports' | 'Printers' | 'Sync status' | 'Settings' | 'Users / Profile';
+  const [page, setPage] = useState<MobilePage>('Dashboard');
   const queryClient = useQueryClient();
-  const date = dairyLocalDate();
-  const query = useQuery({
-    queryKey: ['dashboard', session.dairyId, date],
-    queryFn: () => getMobileStore().getDashboardMetrics(date),
-  });
   useEffect(() => {
     try {
       const previous = getMobileStore().getNavigationPage();
-      if (previous === 'Dashboard' || previous === 'Collection' || previous === 'Records' || previous === 'Customers' || previous === 'Rate charts' || previous === 'Payments / 10-Day Bills' || previous === 'Loans' || previous === 'Sync status') setPage(previous);
+      if (previous && ['Dashboard', 'Collection', 'Records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans', 'Reports', 'Printers', 'Sync status', 'Settings', 'Users / Profile'].includes(previous)) setPage(previous as MobilePage);
     } catch { /* Session activation owns any local database errors. */ }
   }, [session.dairyId, session.userId]);
-  const navigate = (next: 'Dashboard' | 'Collection' | 'Records' | 'Customers' | 'Rate charts' | 'Payments / 10-Day Bills' | 'Loans' | 'Sync status') => {
+  const navigate = (next: MobilePage) => {
     setPage(next);
     try { getMobileStore().saveNavigationPage(next); } catch { /* Current screen still remains available. */ }
   };
@@ -227,22 +229,20 @@ function Dashboard({ session, onSignOut, backgroundSyncError }: { session: Dairy
       <View style={styles.dashboardTop}><View><Text style={styles.dashboardEyebrow}>DAIRYFLOW · OVERVIEW</Text><Text style={styles.dashboardTitle}>Good day.</Text></View><Pressable onPress={() => void onSignOut()} accessibilityLabel="Sign out" style={styles.signOutButton}><LogOut color="#758198" size={18} /></Pressable></View>
       <Text style={styles.dairyWelcome}>{session.dairyName}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.mobileNavScroll} contentContainerStyle={styles.mobileNav}>
-        {(['Dashboard', 'Collection', 'Records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans', 'Sync status'] as const).map((item) => <Pressable key={item} onPress={() => navigate(item)} style={[styles.mobileNavItem, page === item && styles.mobileNavItemActive]}><Text style={[styles.mobileNavText, page === item && styles.mobileNavTextActive]}>{item === 'Collection' ? 'Collect' : item === 'Payments / 10-Day Bills' ? 'Bills' : item === 'Rate charts' ? 'Rates' : item === 'Sync status' ? 'Sync' : item}</Text></Pressable>)}
+        {(['Dashboard', 'Collection', 'Records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans', 'Reports', 'Printers', 'Sync status', 'Settings', 'Users / Profile'] as const).map((item) => <Pressable key={item} onPress={() => navigate(item)} style={[styles.mobileNavItem, page === item && styles.mobileNavItemActive]}><Text style={[styles.mobileNavText, page === item && styles.mobileNavTextActive]}>{item === 'Collection' ? 'Collect' : item === 'Payments / 10-Day Bills' ? 'Bills' : item === 'Rate charts' ? 'Rates' : item === 'Sync status' ? 'Sync' : item === 'Users / Profile' ? 'Profile' : item}</Text></Pressable>)}
       </ScrollView>
       {backgroundSyncError ? <Text style={styles.mobileSyncError}>Sync issue: {backgroundSyncError}</Text> : null}
-      {page === 'Dashboard' ? <>
-        <Metric label="Today's collection" value={query.isLoading ? '—' : `${query.data?.totalLiters ?? '0'} L`} caption={`${query.data?.collectionCount ?? 0} recorded entries`} icon={<Milk color="#4c68ee" size={18} />} />
-        <Metric label="Net payable" value={query.isLoading ? '—' : formatInr(query.data?.totalPayable ?? '0.00')} caption="Across today’s collections" icon={<RefreshCw color="#2fa36b" size={17} />} />
-        <Metric label="Active customers" value={query.isLoading ? '—' : String(query.data?.activeCustomers ?? 0)} caption={`${query.data?.totalCustomers ?? 0} total customers`} icon={<Users color="#845cd8" size={18} />} />
-        <View style={styles.connectionMobile}><View style={styles.onlineDot} /><Text style={styles.connectionText}>Totals come from this phone’s encrypted local cache.</Text></View>
-        {query.isError ? <Text style={styles.message}>Unable to read the local dashboard. Reopen the app and try again.</Text> : null}
-        <Pressable onPress={() => void queryClient.invalidateQueries({ queryKey: ['dashboard', session.dairyId, date] })} style={styles.refreshMobile}><RefreshCw color="#425ff0" size={16} /><Text style={styles.refreshText}>Refresh dashboard</Text></Pressable>
-      </> : page === 'Collection' ? <MobileCollection session={session} onSaved={() => void queryClient.invalidateQueries({ queryKey: ['dashboard', session.dairyId, date] })} />
-        : page === 'Records' ? <MobileRecords />
+      {page === 'Dashboard' ? <MobileDashboard session={session} /> : page === 'Collection' ? <MobileCollection session={session} onSaved={() => void queryClient.invalidateQueries({ queryKey: ['dashboard', session.dairyId] })} />
+        : page === 'Records' ? <MobileRecords session={session} />
           : page === 'Customers' ? <MobileCustomers session={session} />
             : page === 'Rate charts' ? <MobileRateCharts session={session} />
               : page === 'Payments / 10-Day Bills' ? <MobileSettlements session={session} />
-                : page === 'Loans' ? <MobileLoans session={session} /> : <MobileSyncStatus session={session} />}
+                : page === 'Loans' ? <MobileLoans session={session} />
+                  : page === 'Reports' ? <MobileReports session={session} />
+                    : page === 'Printers' ? <MobilePrinters session={session} />
+                      : page === 'Settings' ? <MobileSettings session={session} onSessionUpdated={onSessionUpdated} />
+                        : page === 'Users / Profile' ? <MobileUsersProfile session={session} onSessionUpdated={onSessionUpdated} />
+                          : <MobileSyncStatus session={session} />}
     </ScrollView>
   );
 }
@@ -400,20 +400,6 @@ function MobileCollection({ session, onSaved }: { session: DairySession; onSaved
 
 function MobileField({ label, value, onChangeText, keyboardType = 'default' }: { label: string; value: string; onChangeText: (value: string) => void; keyboardType?: 'default' | 'decimal-pad' }) {
   return <View style={styles.mobileField}><Text style={styles.inputLabel}>{label}</Text><TextInput style={styles.input} value={value} onChangeText={onChangeText} keyboardType={keyboardType} placeholderTextColor="#aab3c1" /></View>;
-}
-
-function MobileRecords() {
-  const [rows, setRows] = useState<readonly SavedLocalCollection[]>([]);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    try { setRows(getMobileStore().listRecentCollections(100)); }
-    catch { setError('Unable to read local collection records.'); }
-  }, []);
-  return <View style={styles.mobileModule}><Text style={styles.mobileSectionTitle}>Collection records</Text><Text style={styles.mobileMuted}>Latest collections saved on this phone.</Text>{error ? <Text style={styles.message}>{error}</Text> : rows.length ? rows.map((row) => <View key={row.id} style={styles.recordRow}><View style={styles.recordMain}><Text style={styles.customerResultName}>{row.customerCode} · {row.customerName}</Text><Text style={styles.mobileMuted}>{row.collectionDate} · {row.shift} · {row.quantityLiters} L</Text></View><View style={styles.recordAmount}><Text style={styles.receiptTotal}>{formatInr(row.netAmount)}</Text><Text style={row.syncStatus === 'SYNCED' ? styles.statusSynced : styles.statusPending}>{row.syncStatus}</Text></View></View>) : <Text style={styles.mobileMuted}>No collections are stored on this phone yet.</Text>}</View>;
-}
-
-function Metric({ label, value, caption, icon }: { label: string; value: string; caption: string; icon: React.ReactNode }) {
-  return <View style={styles.metricMobile}><View style={styles.metricMobileTop}><Text style={styles.metricMobileLabel}>{label}</Text>{icon}</View><Text style={styles.metricMobileValue}>{value}</Text><Text style={styles.metricMobileCaption}>{caption}</Text></View>;
 }
 
 const styles = StyleSheet.create({

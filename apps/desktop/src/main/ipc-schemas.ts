@@ -94,6 +94,18 @@ export const loanTransactionSnapshotsSchema = z.array(z.object({
   createdAt: z.iso.datetime(),
 }).strict()).max(20_000);
 
+export const collectionVoidLocalIpcSchema = z.object({
+  collectionId: z.uuid(),
+  voidedAt: z.iso.datetime(),
+  reason: z.string().trim().min(3).max(500),
+  loanReversals: loanTransactionSnapshotsSchema,
+  loanStatusUpdates: z.array(z.object({
+    id: z.uuid(),
+    status: z.enum(['ACTIVE', 'COMPLETED', 'PAUSED', 'CANCELLED']),
+    version: z.number().int().positive(),
+  }).strict()).max(20_000),
+}).strict();
+
 export const searchCustomersIpcSchema = z.object({
   query: z.string().trim().max(128),
   limit: z.number().int().min(1).max(100).optional(),

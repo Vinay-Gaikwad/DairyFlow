@@ -262,6 +262,15 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .module-dialog-heading p { margin: 5px 0 0; color: #929daf; font-size: 10px; }
 .customer-form-grid { padding: 17px 0; }
 .module-dialog-actions { margin-top: 3px; }
+.collection-void-controls { padding: 11px 0 3px; border-top: 1px solid #edf0f5; }
+.collection-void-controls .field-label { display: flex; flex-direction: column; gap: 6px; color: #56647b; font-size: 10px; }
+.collection-void-controls textarea { width: 100%; min-height: 54px; resize: vertical; border: 1px solid #e1e6ee; border-radius: 7px; padding: 8px 10px; outline: none; color: #354158; font: inherit; font-size: 10px; }
+.collection-void-controls textarea:focus { border-color: #d58a8a; box-shadow: 0 0 0 3px #c85a5a1c; }
+.collection-void-controls .module-dialog-actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px; }
+.muted-copy { color: #8c97a7; font-size: 9px; line-height: 14px; }
+.danger-button { min-height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 11px; border: 1px solid #efd2d2; border-radius: 7px; background: #fff6f5; color: #b24f4f; font-size: 9px; font-weight: 700; }
+.danger-button:hover:not(:disabled) { border-color: #eabcbc; background: #ffeded; }
+.danger-button:disabled { opacity: .5; }
 .module-info { display: flex; align-items: center; gap: 8px; margin-top: 13px; color: #8f9bae; font-size: 9px; }
 .module-info .offline-dot { box-shadow: none; }
 .collection-records-table { min-width: 1010px; }
