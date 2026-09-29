@@ -86,6 +86,33 @@ export const customerLoanPaymentSchema = z.object({
   note: z.string().trim().max(500),
 }).strict();
 
+const validTimezone = z.string().trim().min(1).max(64).refine((value) => {
+  try { new Intl.DateTimeFormat('en-US', { timeZone: value }); return true; }
+  catch { return false; }
+}, 'Choose a valid IANA timezone');
+
+export const dairySettingsSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  ownerName: z.string().trim().max(120),
+  mobile: z.string().trim().max(32),
+  address: z.string().trim().max(500),
+  timezone: validTimezone,
+  footerMessage: z.string().trim().max(120),
+  billingMode: z.enum(['TEN_DAY', 'CUSTOM']),
+}).strict();
+export type DairySettings = z.infer<typeof dairySettingsSchema>;
+
+export const dairyUserGrantSchema = z.object({
+  phone: z.string().trim().regex(/^\+[1-9]\d{7,14}$/, 'Enter the user’s verified phone in international format'),
+  displayName: z.string().trim().min(1).max(120),
+  role: z.enum(['OWNER', 'MANAGER', 'OPERATOR']),
+}).strict();
+export type DairyUserGrant = z.infer<typeof dairyUserGrantSchema>;
+
+export const dairyProfileSchema = z.object({
+  displayName: z.string().trim().min(1).max(120),
+}).strict();
+
 export function parseRateChartEntriesCsv(basis: RateBasis, value: string): RateChartEntry[] {
   const lines = value.replace(/^\uFEFF/, '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (lines.length === 0) throw new Error('Add at least one rate row.');

@@ -34,7 +34,9 @@ function displayDate(value: string): string {
 }
 
 export function SettlementsPage({ session }: { session: DairySession }) {
-  const [selectedDate, setSelectedDate] = useState(dairyLocalDate());
+  const [selectedDate, setSelectedDate] = useState(() => dairyLocalDate(new Date(), session.dairyTimezone));
+  const [customStartsOn, setCustomStartsOn] = useState(() => `${dairyLocalDate(new Date(), session.dairyTimezone).slice(0, 8)}01`);
+  const [customEndsOn, setCustomEndsOn] = useState(() => dairyLocalDate(new Date(), session.dairyTimezone));
   const [bills, setBills] = useState<readonly BillRow[]>([]);
   const [payments, setPayments] = useState<readonly BillPayment[]>([]);
   const [busy, setBusy] = useState(false);
@@ -46,11 +48,25 @@ export function SettlementsPage({ session }: { session: DairySession }) {
   const [paymentMode, setPaymentMode] = useState<'CASH' | 'UPI' | 'BANK_TRANSFER' | 'CHEQUE' | 'OTHER'>('CASH');
   const [paymentReference, setPaymentReference] = useState('');
   const [statement, setStatement] = useState<SettlementStatementModel | null>(null);
+  const [billingMode, setBillingMode] = useState<'TEN_DAY' | 'CUSTOM'>(session.billingMode ?? 'TEN_DAY');
+  const customMode = billingMode === 'CUSTOM';
   const range = useMemo(() => {
+    if (customMode) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(customStartsOn) || !/^\d{4}-\d{2}-\d{2}$/.test(customEndsOn) || customStartsOn > customEndsOn) return null;
+      return { startsOn: customStartsOn, endsOn: customEndsOn };
+    }
     try { return billingPeriodForDate(selectedDate); }
     catch { return null; }
-  }, [selectedDate]);
+  }, [customEndsOn, customMode, customStartsOn, selectedDate]);
   const canManage = session.role === 'OWNER' || session.role === 'MANAGER';
+
+  useEffect(() => {
+    let active = true;
+    if (!supabase || !navigator.onLine) { setBillingMode(session.billingMode ?? 'TEN_DAY'); return () => { active = false; }; }
+    void supabase.from('dairies').select('billing_mode').eq('id', session.dairyId).maybeSingle()
+      .then(({ data }) => { if (active && data) setBillingMode(data.billing_mode === 'CUSTOM' ? 'CUSTOM' : 'TEN_DAY'); });
+    return () => { active = false; };
+  }, [session.billingMode, session.dairyId]);
 
   const load = useCallback(async () => {
     if (!supabase || !range || !navigator.onLine) {
@@ -165,7 +181,7 @@ export function SettlementsPage({ session }: { session: DairySession }) {
       grossAmount: String(bill.gross_amount), bonus: String(bill.bonus), reductions: String(bill.reductions),
       loanRecovery: String(bill.loan_recovery), otherAdjustment: String(bill.other_adjustment),
       netPayable: String(bill.net_payable), previousBalance: String(bill.previous_balance), paymentsReceived,
-      balanceDue: dueFor(bill), lines, footerMessage: 'Thank you for your continued support.',
+      balanceDue: dueFor(bill), lines, footerMessage: session.dairyFooterMessage || 'Thank you for your continued support.',
     };
   };
 
@@ -191,11 +207,11 @@ export function SettlementsPage({ session }: { session: DairySession }) {
   const paidTotal = useMemo(() => sumMoney(payments.map((payment) => payment.amount)), [payments]);
   return (
     <section className="module-page">
-      <div className="collection-page-heading"><div><div className="eyebrow">SETTLEMENTS</div><h1>Payments & 10-day bills</h1><p>Generate collection statements, finalize them, and record customer payments.</p></div><span className={`save-state ${navigator.onLine ? 'network-on' : 'network-off'}`}><span />{navigator.onLine ? 'Server connected' : 'Offline · view unavailable'}</span></div>
+      <div className="collection-page-heading"><div><div className="eyebrow">SETTLEMENTS</div><h1>Payments & bills</h1><p>{customMode ? 'Choose an exact date range for this settlement.' : 'Generate statements for 1–10, 11–20, or 21–month-end periods.'}</p></div><span className={`save-state ${navigator.onLine ? 'network-on' : 'network-off'}`}><span />{navigator.onLine ? 'Server connected' : 'Offline · view unavailable'}</span></div>
       {!navigator.onLine && <div className="module-info"><span className="offline-dot" /> Bills and payments need a server connection. Offline collection data remains available in Records.</div>}
       {success && <div className="success-banner"><span><Check size={15} /></span>{success}<button onClick={() => setSuccess('')} aria-label="Dismiss"><X size={15} /></button></div>}
       {error && <div className="inline-error" role="alert"><AlertCircle size={15} />{error}</div>}
-      <section className="panel module-panel settlement-period-panel"><div className="panel-heading"><div><h2><WalletCards size={16} /> Settlement period</h2><p>{range ? `${displayDate(range.startsOn)} to ${displayDate(range.endsOn)} · ${bills.length} bill(s) · ${formatInr(paidTotal)} received` : 'Enter a valid date.'}</p></div><div className="settlement-period-controls"><label className="field-label">Choose a date<input type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} /></label><button className="refresh-button" onClick={() => void load()} disabled={loading}><RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh</button>{canManage && <button className="primary-button" onClick={() => void generate()} disabled={busy || !range || !navigator.onLine}>{busy ? <LoaderCircle className="spin" size={15} /> : <FileText size={15} />} Generate bills</button>}</div></div>
+      <section className="panel module-panel settlement-period-panel"><div className="panel-heading"><div><h2><WalletCards size={16} /> Settlement period</h2><p>{range ? `${displayDate(range.startsOn)} to ${displayDate(range.endsOn)} · ${bills.length} bill(s) · ${formatInr(paidTotal)} received` : 'Enter a valid date range.'}</p></div><div className="settlement-period-controls">{customMode ? <><label className="field-label">From<input type="date" value={customStartsOn} max={customEndsOn} onChange={(event) => setCustomStartsOn(event.target.value)} /></label><label className="field-label">To<input type="date" value={customEndsOn} min={customStartsOn} onChange={(event) => setCustomEndsOn(event.target.value)} /></label></> : <label className="field-label">Choose a date<input type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} /></label>}<button className="refresh-button" onClick={() => void load()} disabled={loading}><RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh</button>{canManage && <button className="primary-button" onClick={() => void generate()} disabled={busy || !range || !navigator.onLine}>{busy ? <LoaderCircle className="spin" size={15} /> : <FileText size={15} />} Generate bills</button>}</div></div>
         {loading ? <div className="collection-loading"><LoaderCircle className="spin" size={18} /> Loading bills…</div> : bills.length ? <div className="module-table-wrap"><table className="module-table settlement-table"><thead><tr><th>Bill</th><th>Customer</th><th>Period payable</th><th>Previous balance</th><th>Paid</th><th>Balance due</th><th>Status</th><th>Actions</th></tr></thead><tbody>{bills.map((bill) => <tr key={bill.id}><td className="customer-code-cell">{bill.bill_number}</td><td>{bill.customers?.name ?? 'Customer'}<small>{bill.customers?.customer_code ?? bill.customer_id}</small></td><td>{formatInr(String(bill.net_payable))}<small>{bill.total_liters} L</small></td><td>{formatInr(String(bill.previous_balance))}</td><td>{formatInr(paidFor(bill.id))}</td><td className="amount-cell">{formatInr(dueFor(bill))}</td><td><span className={`status-pill ${bill.state === 'FINALIZED' ? 'good' : bill.state === 'DRAFT' ? 'pending' : 'bad'}`}>{bill.state}</span></td><td><div className="settlement-actions"><button className="table-action" title="Prepare A5 statement" aria-label="Prepare A5 statement" disabled={busy} onClick={() => void print(bill)}><FileText size={14} /></button>{canManage && bill.state === 'DRAFT' && <button className="table-action" title="Finalize bill" aria-label="Finalize bill" disabled={busy} onClick={() => void finalize(bill)}><Check size={14} /></button>}{canManage && bill.state === 'FINALIZED' && dueFor(bill) !== '0.00' && <button className="table-action" title="Record payment" aria-label="Record payment" onClick={() => openPayment(bill)}><WalletCards size={14} /></button>}</div></td></tr>)}</tbody></table></div> : <div className="empty-state"><span className="empty-icon"><WalletCards size={21} /></span><strong>No bills for this period</strong><p>{canManage ? 'Generate draft statements from the dairy’s saved collections.' : 'Bills will appear here after an owner or manager generates them.'}</p></div>}
       </section>
 

@@ -20,8 +20,20 @@ export const dairyContextSchema = z.object({
   dairyCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{3,24}$/),
   userId: z.uuid(),
   role: z.enum(['OWNER', 'MANAGER', 'OPERATOR']),
+  userName: z.string().trim().min(1).max(120).optional(),
+  dairyFooterMessage: z.string().max(120).optional(),
+  dairyTimezone: z.string().min(1).max(64).optional(),
+  billingMode: z.enum(['TEN_DAY', 'CUSTOM']).optional(),
   lastVerifiedAt: z.iso.datetime().optional(),
 }).strict();
+
+export const printerSettingsIpcSchema = z.object({
+  dailyReceiptPrinter: z.string().trim().max(256).nullable(),
+  settlementPrinter: z.string().trim().max(256).nullable(),
+  silentPrintEnabled: z.boolean(),
+}).strict();
+
+export const printerTestIpcSchema = z.object({ document: z.enum(['RECEIPT', 'A5']) }).strict();
 
 export const customerSnapshotsSchema = z.array(z.object({
   id: z.uuid(),
@@ -93,7 +105,7 @@ export const listCollectionsIpcSchema = z.object({
   offset: z.number().int().min(0).max(1_000_000).optional(),
 }).strict();
 export const navigationPageIpcSchema = z.object({
-  page: z.enum(['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans', 'Reports']),
+  page: z.enum(['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans', 'Reports', 'Settings', 'Users / Profile', 'Printers']),
 }).strict();
 export const listLoansIpcSchema = z.object({ limit: z.number().int().min(1).max(2000).optional() }).strict();
 export const loanLedgerIpcSchema = z.object({

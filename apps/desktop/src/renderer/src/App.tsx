@@ -63,7 +63,7 @@ export default function App() {
             }
             const verified = { ...context, role, lastVerifiedAt: new Date().toISOString() };
             await window.dairyFlow.activateContext(verified);
-            if (mounted) setSession({ dairyId: context.dairyId, dairyName: context.dairyName, dairyCode: context.dairyCode, userId: context.userId, role });
+            if (mounted) setSession({ dairyId: context.dairyId, dairyName: context.dairyName, dairyCode: context.dairyCode, userId: context.userId, role, userName: context.userName, dairyFooterMessage: context.dairyFooterMessage, dairyTimezone: context.dairyTimezone, billingMode: context.billingMode });
             return;
           } catch {
             // A cached, unexpired grant keeps collection available during a network outage.
@@ -71,7 +71,7 @@ export default function App() {
         }
 
         await window.dairyFlow.activateContext(context);
-        if (mounted) setSession({ dairyId: context.dairyId, dairyName: context.dairyName, dairyCode: context.dairyCode, userId: context.userId, role: context.role });
+        if (mounted) setSession({ dairyId: context.dairyId, dairyName: context.dairyName, dairyCode: context.dairyCode, userId: context.userId, role: context.role, userName: context.userName, dairyFooterMessage: context.dairyFooterMessage, dairyTimezone: context.dairyTimezone, billingMode: context.billingMode });
       } catch {
         await window.dairyFlow.deactivateContext();
       } finally {
@@ -126,7 +126,7 @@ export default function App() {
   };
 
   if (restoring) return <div className="center-state"><LoaderCircle className="spin" size={22} /> Restoring secure session…</div>;
-  if (session) return <Dashboard session={session} onSignOut={handleSignOut} backgroundSyncError={backgroundSyncError} />;
+  if (session) return <Dashboard session={session} onSessionUpdated={setSession} onSignOut={handleSignOut} backgroundSyncError={backgroundSyncError} />;
   return <LoginScreen secureStorageAvailable={secureStorageAvailable} localDatabaseReady={localDatabaseReady} localDatabaseError={localDatabaseError} />;
 }
 
@@ -182,7 +182,14 @@ function LoginScreen({ secureStorageAvailable, localDatabaseReady, localDatabase
     setMessage('');
     try {
       const membership = await verifyOtpAndMembership(supabase, dairy.dairyId, phone, otp);
-      const nextSession = { ...membership, dairyId: dairy.dairyId, dairyName: dairy.dairyName, dairyCode: dairyCode.trim().toUpperCase() };
+      const { data: dairySettings } = await supabase.from('dairies').select('timezone, footer_message, billing_mode').eq('id', dairy.dairyId).maybeSingle();
+      const nextSession = {
+        ...membership, dairyId: dairy.dairyId, dairyName: dairy.dairyName, dairyCode: dairyCode.trim().toUpperCase(),
+        userName: membership.userName ?? undefined,
+        dairyTimezone: dairySettings?.timezone ?? 'Asia/Kolkata',
+        dairyFooterMessage: dairySettings?.footer_message ?? undefined,
+        billingMode: dairySettings?.billing_mode === 'CUSTOM' ? 'CUSTOM' as const : 'TEN_DAY' as const,
+      };
       await window.dairyFlow.activateContext({ ...nextSession, lastVerifiedAt: new Date().toISOString() });
       setSession(nextSession);
     } catch (error) {

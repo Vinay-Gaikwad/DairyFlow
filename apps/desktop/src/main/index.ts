@@ -24,6 +24,8 @@ import {
   outboxRetryIpcSchema,
   rateChartSnapshotsSchema,
   receiptPrintIpcSchema,
+  printerSettingsIpcSchema,
+  printerTestIpcSchema,
   searchCustomersIpcSchema,
   settlementStatementPrintIpcSchema,
   secureStorageReadSchema,
@@ -32,6 +34,7 @@ import {
 import { openEncryptedDatabase, type LocalDatabase } from './local-database.js';
 
 const databaseKeyName = 'dairyflow.database-key';
+const defaultPrinterSettings = { dailyReceiptPrinter: null, settlementPrinter: null, silentPrintEnabled: false } as const;
 let localDatabase: LocalDatabase | null = null;
 let localDatabaseReady = false;
 let localDatabaseError: string | null = null;
@@ -72,6 +75,25 @@ async function writeEncryptedStore(store: Record<string, string>): Promise<void>
   const temporaryPath = `${path}.${randomUUID()}.tmp`;
   await writeFile(temporaryPath, JSON.stringify(store), { encoding: 'utf8', mode: 0o600 });
   await rename(temporaryPath, path);
+}
+
+async function readPrinterSettings() {
+  if (!activeContext) throw new Error('A verified dairy session is required for printer preferences');
+  const key = `dairyflow.printer-settings:${activeContext.dairyId}`;
+  const store = await readEncryptedStore();
+  const saved = store[key];
+  if (!saved) return defaultPrinterSettings;
+  try { return printerSettingsIpcSchema.parse(JSON.parse(decryptedValue(saved))); }
+  catch { return defaultPrinterSettings; }
+}
+
+async function printerOptions(document: 'RECEIPT' | 'A5') {
+  const settings = await readPrinterSettings();
+  const deviceName = document === 'RECEIPT' ? settings.dailyReceiptPrinter : settings.settlementPrinter;
+  return {
+    silent: settings.silentPrintEnabled,
+    ...(deviceName ? { deviceName } : {}),
+  };
 }
 
 function encryptedValue(value: string): string {
@@ -364,6 +386,57 @@ ipcMain.handle('dairyflow:local:outbox:retry', async (event, input: unknown) => 
   await localStore().scheduleRetry(request.operationId, request.code, request.message, request.retryAt);
 });
 
+ipcMain.handle('dairyflow:printers:list', async (event) => {
+  assertTrustedSender(event.senderFrame?.url ?? '');
+  const printers = await event.sender.getPrintersAsync();
+  return printers.map((printer) => ({
+    name: printer.name.slice(0, 256),
+    displayName: (printer.displayName || printer.name).slice(0, 256),
+  }));
+});
+
+ipcMain.handle('dairyflow:printers:get-settings', async (event) => {
+  assertTrustedSender(event.senderFrame?.url ?? '');
+  return readPrinterSettings();
+});
+
+ipcMain.handle('dairyflow:printers:save-settings', async (event, input: unknown) => {
+  assertTrustedSender(event.senderFrame?.url ?? '');
+  const settings = printerSettingsIpcSchema.parse(input);
+  const names = new Set((await event.sender.getPrintersAsync()).map((printer) => printer.name));
+  if ((settings.dailyReceiptPrinter && !names.has(settings.dailyReceiptPrinter))
+      || (settings.settlementPrinter && !names.has(settings.settlementPrinter))) {
+    throw new Error('A selected printer is no longer available. Detect printers and choose again.');
+  }
+  if (!activeContext) throw new Error('A verified dairy session is required for printer preferences');
+  const store = await readEncryptedStore();
+  store[`dairyflow.printer-settings:${activeContext.dairyId}`] = encryptedValue(JSON.stringify(settings));
+  await writeEncryptedStore(store);
+});
+
+ipcMain.handle('dairyflow:printers:test-print', async (event, input: unknown) => {
+  assertTrustedSender(event.senderFrame?.url ?? '');
+  const { document } = printerTestIpcSchema.parse(input);
+  const pageSize = document === 'RECEIPT'
+    ? { width: 50_800, height: 50_800 }
+    : { width: 148_000, height: 210_000 };
+  const label = document === 'RECEIPT' ? '2 × 2 inch receipt test' : 'A5 settlement test page';
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:${document === 'RECEIPT' ? '2in 2in' : '148mm 210mm'};margin:4mm}*{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#111;text-align:center;padding:12px}h1{font-size:16px;margin:10px 0}p{margin:4px}</style></head><body><h1>DairyFlow</h1><p>${label}</p><p>Printer setup check</p></body></html>`;
+  const printWindow = createPrintWindow();
+  try {
+    await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    return await new Promise<boolean>((resolve) => {
+      void printerOptions(document).then((options) => printWindow.webContents.print({
+        ...options, printBackground: true, pageSize, margins: { marginType: 'none' },
+      }, (success) => { if (!printWindow.isDestroyed()) printWindow.close(); resolve(success); }))
+        .catch(() => { if (!printWindow.isDestroyed()) printWindow.close(); resolve(false); });
+    });
+  } catch {
+    if (!printWindow.isDestroyed()) printWindow.close();
+    return false;
+  }
+});
+
 ipcMain.handle('dairyflow:print:daily-receipt', async (event, input: unknown) => {
   assertTrustedSender(event.senderFrame?.url ?? '');
   const model = receiptPrintIpcSchema.parse(input);
@@ -376,9 +449,10 @@ ipcMain.handle('dairyflow:print:daily-receipt', async (event, input: unknown) =>
   });
   try {
     await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    const configuredPrinter = await printerOptions('RECEIPT');
     return await new Promise<boolean>((resolve) => {
       printWindow.webContents.print({
-        silent: false,
+        ...configuredPrinter,
         printBackground: true,
         pageSize: { width: 50_800, height: 50_800 },
         margins: { marginType: 'none' },
@@ -406,9 +480,10 @@ ipcMain.handle('dairyflow:print:settlement', async (event, input: unknown) => {
   const printWindow = createPrintWindow();
   try {
     await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(renderSettlementStatementHtml(model))}`);
+    const configuredPrinter = await printerOptions('A5');
     return await new Promise<boolean>((resolve) => {
       printWindow.webContents.print({
-        silent: false, printBackground: true, pageSize: { width: 148_000, height: 210_000 }, margins: { marginType: 'none' },
+        ...configuredPrinter, printBackground: true, pageSize: { width: 148_000, height: 210_000 }, margins: { marginType: 'none' },
       }, (success) => { if (!printWindow.isDestroyed()) printWindow.close(); resolve(success); });
     });
   } catch {

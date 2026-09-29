@@ -15,13 +15,13 @@ interface CustomerForm {
   joiningDate: string;
 }
 
-const blankForm = (): CustomerForm => ({ customerCode: '', name: '', mobile: '', address: '', milkType: 'COW', joiningDate: dairyLocalDate() });
+const blankForm = (timezone = 'Asia/Kolkata'): CustomerForm => ({ customerCode: '', name: '', mobile: '', address: '', milkType: 'COW', joiningDate: dairyLocalDate(new Date(), timezone) });
 
 export function CustomersPage({ session }: { session: DairySession }) {
   const [rows, setRows] = useState<readonly LocalCustomerSearchResult[]>([]);
   const [query, setQuery] = useState('');
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState<CustomerForm>(() => blankForm());
+  const [form, setForm] = useState<CustomerForm>(() => blankForm(session.dairyTimezone));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -94,7 +94,7 @@ export function CustomersPage({ session }: { session: DairySession }) {
       }]);
       await load('');
       setQuery('');
-      setForm(blankForm());
+      setForm(blankForm(session.dairyTimezone));
       setShowForm(false);
       setSuccess(`${data.name} was added to this dairy.`);
     } catch {

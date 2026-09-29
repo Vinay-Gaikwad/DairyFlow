@@ -21,8 +21,8 @@ export function RateChartsPage({ session }: { session: DairySession }) {
   const [chartName, setChartName] = useState('');
   const [milkType, setMilkType] = useState('COW');
   const [basis, setBasis] = useState<RateBasis>('FAT');
-  const [effectiveDate, setEffectiveDate] = useState(dairyLocalDate());
-  const [effectiveTime, setEffectiveTime] = useState(dairyLocalTime());
+  const [effectiveDate, setEffectiveDate] = useState(() => dairyLocalDate(new Date(), session.dairyTimezone));
+  const [effectiveTime, setEffectiveTime] = useState(() => dairyLocalTime(new Date(), session.dairyTimezone));
   const [csv, setCsv] = useState('FAT,RATE\n3.0,30.00\n3.5,33.00\n4.0,36.00');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -72,7 +72,7 @@ export function RateChartsPage({ session }: { session: DairySession }) {
     let effectiveFrom: string;
     try {
       entries = parseRateChartEntriesCsv(basis, csv);
-      effectiveFrom = dairyDateTimeToUtc(effectiveDate, effectiveTime);
+      effectiveFrom = dairyDateTimeToUtc(effectiveDate, effectiveTime, session.dairyTimezone);
       if (Date.parse(effectiveFrom) > Date.now()) throw new Error('The effective time cannot be in the future.');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Check the rate chart entries.');

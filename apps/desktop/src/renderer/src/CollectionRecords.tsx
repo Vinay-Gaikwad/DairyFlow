@@ -76,7 +76,7 @@ export function CollectionRecords({ session }: { session: DairySession }) {
     loanRecovery: selected.loanRecovery,
     bonus: selected.bonus,
     netAmount: selected.netAmount,
-    footerMessage: 'Thank you',
+    footerMessage: session.dairyFooterMessage || 'Thank you',
   } : null;
 
   const print = async () => {

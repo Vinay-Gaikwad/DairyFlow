@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { collectionDraftSchema, customerLoanCreateSchema, customerLoanPaymentSchema, parseRateChartEntriesCsv } from './index.js';
+import {
+  collectionDraftSchema, customerLoanCreateSchema, customerLoanPaymentSchema,
+  dairySettingsSchema, dairyUserGrantSchema, parseRateChartEntriesCsv,
+} from './index.js';
 
 describe('collectionDraftSchema', () => {
   it('rejects zero quantity at the shared command boundary', () => {
@@ -53,5 +56,24 @@ describe('loan form validation', () => {
     expect(customerLoanCreateSchema.safeParse(base).success).toBe(false);
     expect(customerLoanPaymentSchema.safeParse({ amount: '0', note: '' }).success).toBe(false);
     expect(customerLoanPaymentSchema.safeParse({ amount: '10.001', note: '' }).success).toBe(false);
+  });
+});
+
+describe('dairy administration validation', () => {
+  it('accepts valid tenant settings and rejects invalid timezones or billing modes', () => {
+    const settings = {
+      name: 'Green Valley Dairy', ownerName: 'Asha', mobile: '+919876543210', address: '',
+      timezone: 'Asia/Kolkata', footerMessage: 'Thank you', billingMode: 'CUSTOM',
+    };
+    expect(dairySettingsSchema.parse(settings).billingMode).toBe('CUSTOM');
+    expect(dairySettingsSchema.safeParse({ ...settings, timezone: 'Mars/Olympus' }).success).toBe(false);
+    expect(dairySettingsSchema.safeParse({ ...settings, billingMode: 'WEEKLY' }).success).toBe(false);
+  });
+
+  it('requires a verified international phone format and an assigned dairy role', () => {
+    const user = { phone: '+919876543210', displayName: 'Collection Operator', role: 'OPERATOR' };
+    expect(dairyUserGrantSchema.parse(user)).toEqual(user);
+    expect(dairyUserGrantSchema.safeParse({ ...user, phone: '9876543210' }).success).toBe(false);
+    expect(dairyUserGrantSchema.safeParse({ ...user, role: 'SUPERADMIN' }).success).toBe(false);
   });
 });

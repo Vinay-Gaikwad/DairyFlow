@@ -16,6 +16,12 @@ import type { LocalCollectionInput } from '@dairyflow/validation';
 import type { OutboxOperation } from '@dairyflow/sync-engine';
 import type { DailyReceiptModel, SettlementStatementModel } from '@dairyflow/printing';
 
+interface PrinterSettings {
+  dailyReceiptPrinter: string | null;
+  settlementPrinter: string | null;
+  silentPrintEnabled: boolean;
+}
+
 const secureStorage = {
   getItem: (key: string): Promise<string | null> => ipcRenderer.invoke('dairyflow:secure:get', { key }),
   setItem: (key: string, value: string): Promise<void> => ipcRenderer.invoke('dairyflow:secure:set', { key, value }),
@@ -43,6 +49,12 @@ contextBridge.exposeInMainWorld('dairyFlow', {
   exportDailyReceiptPdf: (model: DailyReceiptModel): Promise<'SAVED' | 'CANCELLED' | 'FAILED'> => ipcRenderer.invoke('dairyflow:export:daily-receipt-pdf', model),
   printSettlement: (model: SettlementStatementModel): Promise<boolean> => ipcRenderer.invoke('dairyflow:print:settlement', model),
   exportSettlementPdf: (model: SettlementStatementModel): Promise<'SAVED' | 'CANCELLED' | 'FAILED'> => ipcRenderer.invoke('dairyflow:export:settlement-pdf', model),
+  printers: {
+    list: (): Promise<{ name: string; displayName: string }[]> => ipcRenderer.invoke('dairyflow:printers:list'),
+    getSettings: (): Promise<PrinterSettings> => ipcRenderer.invoke('dairyflow:printers:get-settings'),
+    saveSettings: (settings: PrinterSettings): Promise<void> => ipcRenderer.invoke('dairyflow:printers:save-settings', settings),
+    testPrint: (document: 'RECEIPT' | 'A5'): Promise<boolean> => ipcRenderer.invoke('dairyflow:printers:test-print', { document }),
+  },
   local: {
     upsertCustomers: (rows: readonly CustomerSnapshot[]): Promise<void> => ipcRenderer.invoke('dairyflow:local:customers:upsert', rows),
     upsertRateChartVersions: (rows: readonly RateChartVersionSnapshot[]): Promise<void> => ipcRenderer.invoke('dairyflow:local:charts:upsert', rows),

@@ -12,13 +12,13 @@ import { syncLocalOutbox } from './sync-outbox.js';
 
 type CollectionForm = ReturnType<typeof collectionDraftStorageSchema.parse>;
 
-function makeEmptyForm(): CollectionForm {
-  const hour = Number(dairyLocalTime().slice(0, 2));
+function makeEmptyForm(timezone = 'Asia/Kolkata'): CollectionForm {
+  const hour = Number(dairyLocalTime(new Date(), timezone).slice(0, 2));
   return {
     customerId: null,
     customerSearch: '',
-    collectionDate: dairyLocalDate(),
-    collectionTime: dairyLocalTime(),
+    collectionDate: dairyLocalDate(new Date(), timezone),
+    collectionTime: dairyLocalTime(new Date(), timezone),
     shift: hour < 12 ? 'MORNING' : 'EVENING',
     milkType: 'COW',
     quantityLiters: '',
@@ -62,7 +62,7 @@ function buildInput(form: CollectionForm, session: DairySession, deviceId: strin
 export function CollectionEntry({ session }: { session: DairySession }) {
   const queryClient = useQueryClient();
   const searchRef = useRef<HTMLInputElement>(null);
-  const [form, setForm] = useState<CollectionForm>(() => makeEmptyForm());
+  const [form, setForm] = useState<CollectionForm>(() => makeEmptyForm(session.dairyTimezone));
   const [deviceId, setDeviceId] = useState('');
   const [ready, setReady] = useState(false);
   const [customers, setCustomers] = useState<readonly LocalCustomerSearchResult[]>([]);
@@ -164,7 +164,7 @@ export function CollectionEntry({ session }: { session: DairySession }) {
     try {
       const saved = await window.dairyFlow.local.saveCollection(input);
       setReceipt(saved);
-      setForm(makeEmptyForm());
+      setForm(makeEmptyForm(session.dairyTimezone));
       setSelectedCustomer(null);
       void queryClient.invalidateQueries({ queryKey: ['dashboard', session.dairyId] });
       setMessage('Saved on this device.');
@@ -198,7 +198,7 @@ export function CollectionEntry({ session }: { session: DairySession }) {
     loanRecovery: receipt.loanRecovery,
     bonus: receipt.bonus,
     netAmount: receipt.netAmount,
-    footerMessage: 'Thank you',
+    footerMessage: session.dairyFooterMessage || 'Thank you',
   } : null;
 
   const print = async () => {

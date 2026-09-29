@@ -13,11 +13,9 @@ interface ReportCollection extends CollectionReportRecord {
   syncStatus: string;
 }
 
-const today = dairyLocalDate();
-const firstDayOfMonth = `${today.slice(0, 8)}01`;
-
 export function ReportsPage({ session }: { session: DairySession }) {
-  const [fromDate, setFromDate] = useState(firstDayOfMonth);
+  const today = dairyLocalDate(new Date(), session.dairyTimezone);
+  const [fromDate, setFromDate] = useState(() => `${today.slice(0, 8)}01`);
   const [toDate, setToDate] = useState(today);
   const [customerId, setCustomerId] = useState('');
   const [grouping, setGrouping] = useState<CollectionReportGrouping>('customer');

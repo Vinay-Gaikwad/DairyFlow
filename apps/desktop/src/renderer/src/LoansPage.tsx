@@ -18,9 +18,9 @@ interface LoanForm {
   notes: string;
 }
 
-const emptyForm = (): LoanForm => ({
+const emptyForm = (timezone = 'Asia/Kolkata'): LoanForm => ({
   customerId: '', loanCode: '', principalAmount: '', reductionPerCollection: '0.00',
-  startedOn: dairyLocalDate(), dueOn: '', notes: '',
+  startedOn: dairyLocalDate(new Date(), timezone), dueOn: '', notes: '',
 });
 
 const pageSize = 500;
@@ -30,7 +30,7 @@ export function LoansPage({ session }: { session: DairySession }) {
   const [customers, setCustomers] = useState<readonly LocalCustomerSearchResult[]>([]);
   const [query, setQuery] = useState('');
   const [showCreate, setShowCreate] = useState(false);
-  const [form, setForm] = useState<LoanForm>(() => emptyForm());
+  const [form, setForm] = useState<LoanForm>(() => emptyForm(session.dairyTimezone));
   const [selected, setSelected] = useState<LocalLoanRecord | null>(null);
   const [ledger, setLedger] = useState<readonly LocalLoanLedgerEntry[]>([]);
   const [showPayment, setShowPayment] = useState(false);
@@ -159,7 +159,7 @@ export function LoansPage({ session }: { session: DairySession }) {
       });
       if (rpcError) throw new Error(rpcError.code === '23505' ? 'That loan code is already used in this dairy.' : 'The loan could not be created. Check your dairy permissions and connection.');
       await load();
-      setForm(emptyForm()); setShowCreate(false);
+      setForm(emptyForm(session.dairyTimezone)); setShowCreate(false);
       setSuccess(`Loan ${parsed.data.loanCode} was recorded.`);
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'The loan could not be created.'); }
     finally { setBusy(false); }
@@ -211,7 +211,7 @@ export function LoansPage({ session }: { session: DairySession }) {
     <section className="module-page">
       <div className="collection-page-heading">
         <div><div className="eyebrow">CUSTOMER LEDGER</div><h1>Loans</h1><p>Principal, collection recovery, and manual payments stay in an auditable loan ledger.</p></div>
-        <div className="loan-heading-actions"><button className="refresh-button" onClick={() => void load()} disabled={loading}><RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh</button><button className="primary-button" onClick={() => { setForm(emptyForm()); setError(''); setShowCreate(true); }}><Plus size={16} /> New loan</button></div>
+        <div className="loan-heading-actions"><button className="refresh-button" onClick={() => void load()} disabled={loading}><RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh</button><button className="primary-button" onClick={() => { setForm(emptyForm(session.dairyTimezone)); setError(''); setShowCreate(true); }}><Plus size={16} /> New loan</button></div>
       </div>
       {success && <div className="success-banner"><span><Check size={15} /></span>{success}<button onClick={() => setSuccess('')} aria-label="Dismiss"><X size={15} /></button></div>}
       {error && <div className="inline-error" role="alert"><AlertCircle size={15} />{error}</div>}

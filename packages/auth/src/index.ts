@@ -63,7 +63,7 @@ export async function requestPhoneOtp(client: SupabaseClient, phone: string): Pr
   }
   const { error } = await client.auth.signInWithOtp({
     phone: normalized,
-    options: { shouldCreateUser: false },
+    options: { shouldCreateUser: true },
   });
   if (error) throw new Error(error.message);
 }
@@ -73,7 +73,7 @@ export async function verifyOtpAndMembership(
   dairyId: UUID,
   phone: string,
   token: string,
-): Promise<{ userId: UUID; role: UserRole }> {
+): Promise<{ userId: UUID; role: UserRole; userName: string }> {
   const normalizedToken = token.replace(/\s/g, '');
   if (!/^\d{6,8}$/.test(normalizedToken)) throw new Error('Enter the verification code from SMS');
   const { data, error } = await client.auth.verifyOtp({
@@ -85,17 +85,17 @@ export async function verifyOtpAndMembership(
 
   const { data: membership, error: membershipError } = await client
     .from('dairy_users')
-    .select('role')
+    .select('role, display_name')
     .eq('dairy_id', dairyId)
     .eq('user_id', data.user.id)
     .eq('active', true)
     .maybeSingle();
   if (membershipError || !membership) {
     await client.auth.signOut();
-    throw new Error('This mobile number is not authorized for the selected dairy');
+    throw new Error('Phone verified. Ask the dairy owner to grant this number access, then sign in again.');
   }
   const role = z.enum(['OWNER', 'MANAGER', 'OPERATOR']).parse(membership.role);
-  return { userId: data.user.id, role };
+  return { userId: data.user.id, role, userName: membership.display_name ?? '' };
 }
 
 export async function getDairyMembership(

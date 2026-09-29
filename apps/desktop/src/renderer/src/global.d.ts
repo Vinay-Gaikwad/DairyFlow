@@ -40,6 +40,12 @@ declare global {
       exportDailyReceiptPdf(model: DailyReceiptModel): Promise<'SAVED' | 'CANCELLED' | 'FAILED'>;
       printSettlement(model: SettlementStatementModel): Promise<boolean>;
       exportSettlementPdf(model: SettlementStatementModel): Promise<'SAVED' | 'CANCELLED' | 'FAILED'>;
+      printers: {
+        list(): Promise<{ name: string; displayName: string }[]>;
+        getSettings(): Promise<{ dailyReceiptPrinter: string | null; settlementPrinter: string | null; silentPrintEnabled: boolean }>;
+        saveSettings(settings: { dailyReceiptPrinter: string | null; settlementPrinter: string | null; silentPrintEnabled: boolean }): Promise<void>;
+        testPrint(document: 'RECEIPT' | 'A5'): Promise<boolean>;
+      };
       local: {
         upsertCustomers(rows: readonly CustomerSnapshot[]): Promise<void>;
         upsertRateChartVersions(rows: readonly RateChartVersionSnapshot[]): Promise<void>;

@@ -7,6 +7,10 @@ export interface DairySession {
   dairyCode: string;
   userId: UUID;
   role: UserRole;
+  userName?: string | undefined;
+  dairyFooterMessage?: string | undefined;
+  dairyTimezone?: string | undefined;
+  billingMode?: 'TEN_DAY' | 'CUSTOM' | undefined;
 }
 
 interface SessionState {

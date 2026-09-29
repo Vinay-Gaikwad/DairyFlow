@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, ArrowDownToLine, CalendarDays, ChartBar, ClipboardList, HandCoins, LogOut, Milk, RefreshCw, Settings2, Users, WalletCards } from 'lucide-react';
+import { Activity, ArrowDownToLine, CalendarDays, ChartBar, ClipboardList, HandCoins, LogOut, Milk, Printer, RefreshCw, Settings2, Users, WalletCards, Wrench } from 'lucide-react';
 import { loadDashboardMetrics } from '@dairyflow/database';
 import { dairyLocalDate, formatInr } from '@dairyflow/utils';
 import type { DairySession } from '@dairyflow/shared';
@@ -13,17 +13,21 @@ import { RateChartsPage } from './RateChartsPage.js';
 import { SettlementsPage } from './SettlementsPage.js';
 import { LoansPage } from './LoansPage.js';
 import { ReportsPage } from './ReportsPage.js';
+import { SettingsPage } from './SettingsPage.js';
+import { UsersProfilePage } from './UsersProfilePage.js';
+import { PrintersPage } from './PrintersPage.js';
 
-type DashboardPage = 'Dashboard' | 'Daily collection' | 'Collection records' | 'Customers' | 'Rate charts' | 'Payments / 10-Day Bills' | 'Loans' | 'Reports';
+type DashboardPage = 'Dashboard' | 'Daily collection' | 'Collection records' | 'Customers' | 'Rate charts' | 'Payments / 10-Day Bills' | 'Loans' | 'Reports' | 'Settings' | 'Users / Profile' | 'Printers';
 
-export function Dashboard({ session, onSignOut, backgroundSyncError }: { session: DairySession; onSignOut: () => Promise<void>; backgroundSyncError: string | null }) {
+export function Dashboard({ session, onSessionUpdated, onSignOut, backgroundSyncError }: { session: DairySession; onSessionUpdated: (session: DairySession) => void; onSignOut: () => Promise<void>; backgroundSyncError: string | null }) {
   const [activePage, setActivePage] = useState<DashboardPage>('Dashboard');
-  const date = dairyLocalDate();
+  const timezone = session.dairyTimezone ?? 'Asia/Kolkata';
+  const date = dairyLocalDate(new Date(), timezone);
   const online = useNetworkStatus();
   useEffect(() => {
     let active = true;
     void window.dairyFlow.local.getNavigationPage().then((page) => {
-      if (active && page && ['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans', 'Reports'].includes(page)) {
+      if (active && page && ['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans', 'Reports', 'Settings', 'Users / Profile', 'Printers'].includes(page)) {
         setActivePage(page as DashboardPage);
       }
     }).catch(() => undefined);
@@ -62,6 +66,10 @@ export function Dashboard({ session, onSignOut, backgroundSyncError }: { session
         <button className={activePage === 'Payments / 10-Day Bills' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('Payments / 10-Day Bills')}><WalletCards size={17} /><span>Payments / 10-Day Bills</span>{activePage === 'Payments / 10-Day Bills' && <span className="nav-active-dot" />}</button>
         {(session.role === 'OWNER' || session.role === 'MANAGER') && <button className={activePage === 'Loans' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('Loans')}><HandCoins size={17} /><span>Loans</span>{activePage === 'Loans' && <span className="nav-active-dot" />}</button>}
         {(session.role === 'OWNER' || session.role === 'MANAGER') && <button className={activePage === 'Reports' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('Reports')}><ChartBar size={17} /><span>Reports</span>{activePage === 'Reports' && <span className="nav-active-dot" />}</button>}
+        <div className="sidebar-section-label section-spaced">ADMINISTRATION</div>
+        <button className={activePage === 'Printers' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('Printers')}><Printer size={17} /><span>Printers</span>{activePage === 'Printers' && <span className="nav-active-dot" />}</button>
+        <button className={activePage === 'Users / Profile' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('Users / Profile')}><Users size={17} /><span>Users / Profile</span>{activePage === 'Users / Profile' && <span className="nav-active-dot" />}</button>
+        {session.role === 'OWNER' && <button className={activePage === 'Settings' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('Settings')}><Wrench size={17} /><span>Settings</span>{activePage === 'Settings' && <span className="nav-active-dot" />}</button>}
         <div className="sidebar-bottom"><div className="connection-pill"><span className={online ? 'online-dot' : 'offline-dot'} /> {online ? 'Network online' : 'Offline'}</div><div className="sidebar-version">Desktop · v0.1.0</div></div>
       </aside>
       <main className="workspace">
@@ -72,7 +80,7 @@ export function Dashboard({ session, onSignOut, backgroundSyncError }: { session
         <div className="dashboard-content">
           {backgroundSyncError && <div className="inline-error reference-error" role="status">Sync issue: {backgroundSyncError}</div>}
           {activePage === 'Dashboard' ? <>
-            <div className="page-heading-row"><div><div className="eyebrow">OVERVIEW</div><h1>Good day.</h1><p>Here’s what’s happening at {session.dairyName}.</p></div><div className="date-chip"><CalendarDays size={15} /> {new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric' }).format(new Date())}</div></div>
+            <div className="page-heading-row"><div><div className="eyebrow">OVERVIEW</div><h1>Good day.</h1><p>Here’s what’s happening at {session.dairyName}.</p></div><div className="date-chip"><CalendarDays size={15} /> {new Intl.DateTimeFormat('en-IN', { timeZone: timezone, day: '2-digit', month: 'short', year: 'numeric' }).format(new Date())}</div></div>
             <section className="metric-grid" aria-label="Today's dairy metrics">
               <MetricCard label="Today's collection" value={isLoading ? '—' : `${data?.totalLiters ?? '0'} L`} caption={`${data?.collectionCount ?? 0} recorded entries`} icon={<Milk size={17} />} tone="blue" />
               <MetricCard label="Net payable" value={isLoading ? '—' : formatInr(data?.totalPayable ?? '0.00')} caption="Across today’s collections" icon={<ArrowDownToLine size={17} />} tone="green" />
@@ -91,7 +99,10 @@ export function Dashboard({ session, onSignOut, backgroundSyncError }: { session
                 : activePage === 'Rate charts' ? <RateChartsPage session={session} />
                   : activePage === 'Payments / 10-Day Bills' ? <SettlementsPage session={session} />
                     : activePage === 'Loans' ? <LoansPage session={session} />
-                      : <ReportsPage session={session} />}
+                        : activePage === 'Reports' ? <ReportsPage session={session} />
+                          : activePage === 'Settings' ? <SettingsPage session={session} onSessionUpdated={onSessionUpdated} />
+                            : activePage === 'Users / Profile' ? <UsersProfilePage session={session} onSessionUpdated={onSessionUpdated} />
+                              : <PrintersPage />}
         </div>
       </main>
     </div>
