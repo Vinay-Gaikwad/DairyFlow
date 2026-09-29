@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { collectionDraftSchema, parseRateChartEntriesCsv } from './index.js';
+import { collectionDraftSchema, customerLoanCreateSchema, customerLoanPaymentSchema, parseRateChartEntriesCsv } from './index.js';
 
 describe('collectionDraftSchema', () => {
   it('rejects zero quantity at the shared command boundary', () => {
@@ -34,5 +34,24 @@ describe('parseRateChartEntriesCsv', () => {
       { fat: '3.5', snf: '8.5', rate: '31.2' },
     ]);
     expect(() => parseRateChartEntriesCsv('FAT', '3.5,30\n3.50,31')).toThrow('repeats');
+  });
+});
+
+describe('loan form validation', () => {
+  it('normalizes loan codes and permits a nullable due date', () => {
+    expect(customerLoanCreateSchema.parse({
+      customerId: '00000000-0000-4000-8000-000000000001', loanCode: ' loan-4 ',
+      principalAmount: '5000.00', reductionPerCollection: '100', startedOn: '2026-09-01', dueOn: null, notes: '',
+    })).toMatchObject({ loanCode: 'LOAN-4', dueOn: null });
+  });
+
+  it('rejects invalid date order, non-positive amounts and excess decimal precision', () => {
+    const base = {
+      customerId: '00000000-0000-4000-8000-000000000001', loanCode: 'L-1',
+      principalAmount: '5000.00', reductionPerCollection: '100', startedOn: '2026-09-10', dueOn: '2026-09-01', notes: '',
+    };
+    expect(customerLoanCreateSchema.safeParse(base).success).toBe(false);
+    expect(customerLoanPaymentSchema.safeParse({ amount: '0', note: '' }).success).toBe(false);
+    expect(customerLoanPaymentSchema.safeParse({ amount: '10.001', note: '' }).success).toBe(false);
   });
 });

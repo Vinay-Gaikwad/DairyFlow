@@ -80,6 +80,32 @@ export interface LoanTransactionSnapshot {
   createdAt: string;
 }
 
+export interface LocalLoanRecord {
+  id: string;
+  customerId: string;
+  customerCode: string;
+  customerName: string;
+  mobile: string | null;
+  loanCode: string;
+  principalAmount: string;
+  outstanding: string;
+  reductionPerCollection: string;
+  startedOn: string;
+  dueOn: string | null;
+  status: 'ACTIVE' | 'COMPLETED' | 'PAUSED' | 'CANCELLED';
+  createdAt: string;
+  version: number;
+}
+
+export interface LocalLoanLedgerEntry {
+  id: string;
+  kind: string;
+  amount: string;
+  note: string | null;
+  createdBy: string;
+  createdAt: string;
+}
+
 interface RateChartRow {
   id: string;
   rate_chart_id: string;
@@ -160,7 +186,7 @@ export interface LocalCollectionQuote {
   chartName: string;
 }
 
-const navigationPages = ['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Collection', 'Records'] as const;
+const navigationPages = ['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans', 'Collection', 'Records'] as const;
 
 interface CollectionRow extends Record<string, unknown> {
   id: string;
@@ -302,6 +328,49 @@ export class LocalDairyStore implements OutboxStore {
         ]);
       }
     });
+  }
+
+  listLoans(limit = 500): readonly LocalLoanRecord[] {
+    const loans = this.driver.all<Omit<LocalLoanRecord, 'outstanding'>>(
+      `SELECT l.id, l.customer_id AS customerId, c.customer_code AS customerCode,
+        c.name AS customerName, c.mobile, l.loan_code AS loanCode,
+        l.principal_amount AS principalAmount, l.reduction_per_collection AS reductionPerCollection,
+        l.started_on AS startedOn, l.due_on AS dueOn, l.status,
+        l.created_at AS createdAt, l.version
+       FROM local_loans AS l
+       JOIN local_customers AS c ON c.dairy_id = l.dairy_id AND c.id = l.customer_id
+       WHERE l.dairy_id = ?
+       ORDER BY l.created_at DESC, l.loan_code
+       LIMIT ?`,
+      [this.context.dairyId, Math.min(Math.max(limit, 1), 2000)],
+    );
+    const ledger = this.driver.all<{ loan_id: string; amount: string }>(
+      'SELECT loan_id, amount FROM local_loan_transactions WHERE dairy_id = ?',
+      [this.context.dairyId],
+    );
+    const amountsByLoan = new Map<string, string[]>();
+    for (const transaction of ledger) {
+      const amounts = amountsByLoan.get(transaction.loan_id) ?? [];
+      amounts.push(transaction.amount);
+      amountsByLoan.set(transaction.loan_id, amounts);
+    }
+    return loans.map((loan) => ({
+      ...loan,
+      status: loan.status as LocalLoanRecord['status'],
+      outstanding: sumMoney([loan.principalAmount, ...(amountsByLoan.get(loan.id) ?? [])]),
+    }));
+  }
+
+  listLoanLedger(loanId: string, limit = 100): readonly LocalLoanLedgerEntry[] {
+    const boundedLimit = Math.min(Math.max(limit, 1), 500);
+    return this.driver.all<LocalLoanLedgerEntry>(
+      `SELECT id, kind, amount, note, created_by AS createdBy, created_at AS createdAt
+       FROM local_loan_transactions
+       WHERE dairy_id = ? AND loan_id = ?
+       ORDER BY created_at DESC, id DESC
+       LIMIT ?`,
+      [this.context.dairyId, loanId, boundedLimit],
+    );
   }
 
   searchCustomers(query: string, limit = 50): readonly LocalCustomerSearchResult[] {

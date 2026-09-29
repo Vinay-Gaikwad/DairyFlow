@@ -66,6 +66,26 @@ export const settlementPaymentSchema = z.object({
   reference: z.string().trim().max(120),
 }).strict();
 
+export const customerLoanCreateSchema = z.object({
+  customerId: z.uuid(),
+  loanCode: z.string().trim().toUpperCase().regex(/^[A-Z0-9-]{1,32}$/),
+  principalAmount: z.string().trim().regex(/^\d{1,12}(?:\.\d{1,2})?$/, 'Enter an amount with up to two decimal places')
+    .refine((value) => Number(value) > 0, 'Loan amount must be greater than zero'),
+  reductionPerCollection: z.string().trim().regex(/^\d{1,12}(?:\.\d{1,2})?$/, 'Enter an amount with up to two decimal places'),
+  startedOn: z.iso.date(),
+  dueOn: z.iso.date().nullable(),
+  notes: z.string().trim().max(500),
+}).strict().refine((value) => value.dueOn === null || value.dueOn >= value.startedOn, {
+  message: 'Due date must be on or after the loan start date',
+  path: ['dueOn'],
+});
+
+export const customerLoanPaymentSchema = z.object({
+  amount: z.string().trim().regex(/^\d{1,12}(?:\.\d{1,2})?$/, 'Enter an amount with up to two decimal places')
+    .refine((value) => Number(value) > 0, 'Payment must be greater than zero'),
+  note: z.string().trim().max(500),
+}).strict();
+
 export function parseRateChartEntriesCsv(basis: RateBasis, value: string): RateChartEntry[] {
   const lines = value.replace(/^\uFEFF/, '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   if (lines.length === 0) throw new Error('Add at least one rate row.');

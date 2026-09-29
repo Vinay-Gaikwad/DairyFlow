@@ -143,6 +143,29 @@ describe('LocalDairyStore', () => {
     expect(database.prepare('SELECT COUNT(*) AS count FROM local_collections').get()).toEqual({ count: 1 });
   });
 
+  it('shows local loan balances from the append-only transaction ledger', () => {
+    const { driver, store } = seedStore();
+    driver.run(`INSERT INTO local_loans (
+      id, dairy_id, customer_id, loan_code, principal_amount, reduction_per_collection,
+      started_on, due_on, status, created_at, version
+    ) VALUES (?, ?, ?, 'L-002', '5000.00', '100.00', '2026-09-01', NULL, 'ACTIVE', '2026-09-01T00:00:00.000Z', 1)`, [loanId, dairyId, customerId]);
+    driver.run(`INSERT INTO local_loan_transactions (
+      id, dairy_id, loan_id, collection_id, idempotency_key, kind, amount, note, created_by, created_at
+    ) VALUES (?, ?, ?, NULL, ?, 'CREATED', '0.00', 'Loan issued', ?, '2026-09-01T00:00:00.000Z')`, [generatedIds[0]!, dairyId, loanId, generatedIds[1]!, userId]);
+    driver.run(`INSERT INTO local_loan_transactions (
+      id, dairy_id, loan_id, collection_id, idempotency_key, kind, amount, note, created_by, created_at
+    ) VALUES (?, ?, ?, NULL, ?, 'MANUAL_PAYMENT', '-250.00', 'Cash repayment', ?, '2026-09-02T00:00:00.000Z')`, [generatedIds[2]!, dairyId, loanId, generatedIds[3]!, userId]);
+
+    expect(store.listLoans()).toMatchObject([{
+      id: loanId, customerCode: '001', customerName: 'Anita Rao', loanCode: 'L-002',
+      principalAmount: '5000.00', outstanding: '4750.00', reductionPerCollection: '100.00',
+    }]);
+    expect(store.listLoanLedger(loanId)).toMatchObject([
+      { kind: 'MANUAL_PAYMENT', amount: '-250.00', note: 'Cash repayment' },
+      { kind: 'CREATED', amount: '0.00' },
+    ]);
+  });
+
   it('claims due outbox work once and records a successful server acknowledgement', async () => {
     const { database, store } = seedStore();
     store.saveCollection(input());

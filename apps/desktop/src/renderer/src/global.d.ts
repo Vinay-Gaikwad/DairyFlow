@@ -4,6 +4,8 @@ import type {
   CustomerSnapshot,
   LoanSnapshot,
   LoanTransactionSnapshot,
+  LocalLoanRecord,
+  LocalLoanLedgerEntry,
   LocalCollectionQuote,
   LocalCustomerSearchResult,
   LocalDashboardMetrics,
@@ -46,6 +48,8 @@ declare global {
         searchCustomers(query: string, limit?: number): Promise<readonly LocalCustomerSearchResult[]>;
         listCustomers(): Promise<readonly LocalCustomerSearchResult[]>;
         getLoanRecoverySuggestion(customerId: string): Promise<string>;
+        listLoans(limit?: number): Promise<readonly LocalLoanRecord[]>;
+        listLoanLedger(loanId: string, limit?: number): Promise<readonly LocalLoanLedgerEntry[]>;
         saveCollection(input: LocalCollectionInput): Promise<SavedLocalCollection>;
         quoteCollection(input: LocalCollectionInput): Promise<LocalCollectionQuote>;
         listCollections(limit?: number, offset?: number): Promise<readonly SavedLocalCollection[]>;

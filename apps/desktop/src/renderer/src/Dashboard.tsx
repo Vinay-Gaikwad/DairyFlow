@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Activity, ArrowDownToLine, CalendarDays, ClipboardList, LogOut, Milk, RefreshCw, Settings2, Users, WalletCards } from 'lucide-react';
+import { Activity, ArrowDownToLine, CalendarDays, ClipboardList, HandCoins, LogOut, Milk, RefreshCw, Settings2, Users, WalletCards } from 'lucide-react';
 import { loadDashboardMetrics } from '@dairyflow/database';
 import { dairyLocalDate, formatInr } from '@dairyflow/utils';
 import type { DairySession } from '@dairyflow/shared';
@@ -11,8 +11,9 @@ import { CollectionRecords } from './CollectionRecords.js';
 import { CustomersPage } from './CustomersPage.js';
 import { RateChartsPage } from './RateChartsPage.js';
 import { SettlementsPage } from './SettlementsPage.js';
+import { LoansPage } from './LoansPage.js';
 
-type DashboardPage = 'Dashboard' | 'Daily collection' | 'Collection records' | 'Customers' | 'Rate charts' | 'Payments / 10-Day Bills';
+type DashboardPage = 'Dashboard' | 'Daily collection' | 'Collection records' | 'Customers' | 'Rate charts' | 'Payments / 10-Day Bills' | 'Loans';
 
 export function Dashboard({ session, onSignOut, backgroundSyncError }: { session: DairySession; onSignOut: () => Promise<void>; backgroundSyncError: string | null }) {
   const [activePage, setActivePage] = useState<DashboardPage>('Dashboard');
@@ -21,7 +22,7 @@ export function Dashboard({ session, onSignOut, backgroundSyncError }: { session
   useEffect(() => {
     let active = true;
     void window.dairyFlow.local.getNavigationPage().then((page) => {
-      if (active && page && ['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills'].includes(page)) {
+      if (active && page && ['Dashboard', 'Daily collection', 'Collection records', 'Customers', 'Rate charts', 'Payments / 10-Day Bills', 'Loans'].includes(page)) {
         setActivePage(page as DashboardPage);
       }
     }).catch(() => undefined);
@@ -58,6 +59,7 @@ export function Dashboard({ session, onSignOut, backgroundSyncError }: { session
         {(session.role === 'OWNER' || session.role === 'MANAGER') && <button className={activePage === 'Rate charts' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('Rate charts')}><Settings2 size={17} /><span>Rate charts</span>{activePage === 'Rate charts' && <span className="nav-active-dot" />}</button>}
         <div className="sidebar-section-label section-spaced">SETTLEMENTS</div>
         <button className={activePage === 'Payments / 10-Day Bills' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('Payments / 10-Day Bills')}><WalletCards size={17} /><span>Payments / 10-Day Bills</span>{activePage === 'Payments / 10-Day Bills' && <span className="nav-active-dot" />}</button>
+        {(session.role === 'OWNER' || session.role === 'MANAGER') && <button className={activePage === 'Loans' ? 'nav-item active' : 'nav-item'} onClick={() => navigate('Loans')}><HandCoins size={17} /><span>Loans</span>{activePage === 'Loans' && <span className="nav-active-dot" />}</button>}
         <div className="sidebar-bottom"><div className="connection-pill"><span className={online ? 'online-dot' : 'offline-dot'} /> {online ? 'Network online' : 'Offline'}</div><div className="sidebar-version">Desktop · v0.1.0</div></div>
       </aside>
       <main className="workspace">
@@ -85,7 +87,8 @@ export function Dashboard({ session, onSignOut, backgroundSyncError }: { session
             : activePage === 'Collection records' ? <CollectionRecords session={session} />
               : activePage === 'Customers' ? <CustomersPage session={session} />
                 : activePage === 'Rate charts' ? <RateChartsPage session={session} />
-                  : <SettlementsPage session={session} />}
+                  : activePage === 'Payments / 10-Day Bills' ? <SettlementsPage session={session} />
+                    : <LoansPage session={session} />}
         </div>
       </main>
     </div>

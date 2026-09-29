@@ -15,6 +15,8 @@ import {
   draftIdIpcSchema,
   draftIpcSchema,
   listCollectionsIpcSchema,
+  listLoansIpcSchema,
+  loanLedgerIpcSchema,
   navigationPageIpcSchema,
   loanSnapshotsSchema,
   loanTransactionSnapshotsSchema,
@@ -277,6 +279,20 @@ ipcMain.handle('dairyflow:local:loans:suggestion', (event, input: unknown) => {
   assertTrustedSender(event.senderFrame?.url ?? '');
   const request = z.object({ customerId: z.uuid() }).strict().parse(input);
   return localStore().getLoanRecoverySuggestion(request.customerId);
+});
+
+ipcMain.handle('dairyflow:local:loans:list', (event, input: unknown) => {
+  assertTrustedSender(event.senderFrame?.url ?? '');
+  if (!activeContext || !['OWNER', 'MANAGER'].includes(activeContext.role)) throw new Error('Loan management requires owner or manager access');
+  const request = listLoansIpcSchema.parse(input);
+  return localStore().listLoans(request.limit);
+});
+
+ipcMain.handle('dairyflow:local:loans:ledger', (event, input: unknown) => {
+  assertTrustedSender(event.senderFrame?.url ?? '');
+  if (!activeContext || !['OWNER', 'MANAGER'].includes(activeContext.role)) throw new Error('Loan management requires owner or manager access');
+  const request = loanLedgerIpcSchema.parse(input);
+  return localStore().listLoanLedger(request.loanId, request.limit);
 });
 
 ipcMain.handle('dairyflow:local:collections:save', (event, input: unknown) => {

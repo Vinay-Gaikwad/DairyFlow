@@ -143,7 +143,7 @@ export async function refreshLocalReferenceData(client: SupabaseClient, session:
 
   for (let from = 0; ; from += pageSize) {
     const { data, error } = await client.from('loans')
-      .select('id, dairy_id, customer_id, loan_code, principal_amount, reduction_per_collection, started_on, due_on, status, created_at')
+      .select('id, dairy_id, customer_id, loan_code, principal_amount, reduction_per_collection, started_on, due_on, status, created_at, version')
       .eq('dairy_id', session.dairyId)
       .order('id')
       .range(from, from + pageSize - 1);
@@ -151,7 +151,7 @@ export async function refreshLocalReferenceData(client: SupabaseClient, session:
     const rows = (data ?? []) as unknown as {
       id: string; dairy_id: string; customer_id: string; loan_code: string;
       principal_amount: string; reduction_per_collection: string; started_on: string;
-      due_on: string | null; status: 'ACTIVE' | 'COMPLETED' | 'PAUSED' | 'CANCELLED'; created_at: string;
+      due_on: string | null; status: 'ACTIVE' | 'COMPLETED' | 'PAUSED' | 'CANCELLED'; created_at: string; version: number;
     }[];
     if (rows.length) {
       await window.dairyFlow.local.upsertLoans(rows.map((row) => ({
@@ -165,7 +165,7 @@ export async function refreshLocalReferenceData(client: SupabaseClient, session:
         dueOn: row.due_on,
         status: row.status,
         createdAt: row.created_at,
-        version: 1,
+        version: row.version,
       })));
     }
     if (rows.length < pageSize) break;
