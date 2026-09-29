@@ -20,6 +20,7 @@ import * as Sharing from 'expo-sharing';
 import { renderDailyReceiptHtml, type DailyReceiptModel } from '@dairyflow/printing';
 import { MobileSyncStatus } from '../src/MobileSyncStatus';
 import { MobileCustomers } from '../src/MobileCustomers';
+import { MobileLoans } from '../src/MobileLoans';
 
 const contextKey = 'dairyflow.active-context';
 
@@ -203,7 +204,7 @@ function Login({ onSession }: { onSession: (session: DairySession) => void }) {
 }
 
 function Dashboard({ session, onSignOut, backgroundSyncError }: { session: DairySession; onSignOut: () => Promise<void>; backgroundSyncError: string | null }) {
-  const [page, setPage] = useState<'Dashboard' | 'Collection' | 'Records' | 'Customers' | 'Payments / 10-Day Bills' | 'Sync status'>('Dashboard');
+  const [page, setPage] = useState<'Dashboard' | 'Collection' | 'Records' | 'Customers' | 'Payments / 10-Day Bills' | 'Loans' | 'Sync status'>('Dashboard');
   const queryClient = useQueryClient();
   const date = dairyLocalDate();
   const query = useQuery({
@@ -213,10 +214,10 @@ function Dashboard({ session, onSignOut, backgroundSyncError }: { session: Dairy
   useEffect(() => {
     try {
       const previous = getMobileStore().getNavigationPage();
-      if (previous === 'Dashboard' || previous === 'Collection' || previous === 'Records' || previous === 'Customers' || previous === 'Payments / 10-Day Bills' || previous === 'Sync status') setPage(previous);
+      if (previous === 'Dashboard' || previous === 'Collection' || previous === 'Records' || previous === 'Customers' || previous === 'Payments / 10-Day Bills' || previous === 'Loans' || previous === 'Sync status') setPage(previous);
     } catch { /* Session activation owns any local database errors. */ }
   }, [session.dairyId, session.userId]);
-  const navigate = (next: 'Dashboard' | 'Collection' | 'Records' | 'Customers' | 'Payments / 10-Day Bills' | 'Sync status') => {
+  const navigate = (next: 'Dashboard' | 'Collection' | 'Records' | 'Customers' | 'Payments / 10-Day Bills' | 'Loans' | 'Sync status') => {
     setPage(next);
     try { getMobileStore().saveNavigationPage(next); } catch { /* Current screen still remains available. */ }
   };
@@ -225,7 +226,7 @@ function Dashboard({ session, onSignOut, backgroundSyncError }: { session: Dairy
       <View style={styles.dashboardTop}><View><Text style={styles.dashboardEyebrow}>DAIRYFLOW · OVERVIEW</Text><Text style={styles.dashboardTitle}>Good day.</Text></View><Pressable onPress={() => void onSignOut()} accessibilityLabel="Sign out" style={styles.signOutButton}><LogOut color="#758198" size={18} /></Pressable></View>
       <Text style={styles.dairyWelcome}>{session.dairyName}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.mobileNavScroll} contentContainerStyle={styles.mobileNav}>
-        {(['Dashboard', 'Collection', 'Records', 'Customers', 'Payments / 10-Day Bills', 'Sync status'] as const).map((item) => <Pressable key={item} onPress={() => navigate(item)} style={[styles.mobileNavItem, page === item && styles.mobileNavItemActive]}><Text style={[styles.mobileNavText, page === item && styles.mobileNavTextActive]}>{item === 'Collection' ? 'Collect' : item === 'Payments / 10-Day Bills' ? 'Bills' : item === 'Sync status' ? 'Sync' : item}</Text></Pressable>)}
+        {(['Dashboard', 'Collection', 'Records', 'Customers', 'Payments / 10-Day Bills', 'Loans', 'Sync status'] as const).map((item) => <Pressable key={item} onPress={() => navigate(item)} style={[styles.mobileNavItem, page === item && styles.mobileNavItemActive]}><Text style={[styles.mobileNavText, page === item && styles.mobileNavTextActive]}>{item === 'Collection' ? 'Collect' : item === 'Payments / 10-Day Bills' ? 'Bills' : item === 'Sync status' ? 'Sync' : item}</Text></Pressable>)}
       </ScrollView>
       {backgroundSyncError ? <Text style={styles.mobileSyncError}>Sync issue: {backgroundSyncError}</Text> : null}
       {page === 'Dashboard' ? <>
@@ -238,7 +239,8 @@ function Dashboard({ session, onSignOut, backgroundSyncError }: { session: Dairy
       </> : page === 'Collection' ? <MobileCollection session={session} onSaved={() => void queryClient.invalidateQueries({ queryKey: ['dashboard', session.dairyId, date] })} />
         : page === 'Records' ? <MobileRecords />
           : page === 'Customers' ? <MobileCustomers session={session} />
-            : page === 'Payments / 10-Day Bills' ? <MobileSettlements session={session} /> : <MobileSyncStatus session={session} />}
+            : page === 'Payments / 10-Day Bills' ? <MobileSettlements session={session} />
+              : page === 'Loans' ? <MobileLoans session={session} /> : <MobileSyncStatus session={session} />}
     </ScrollView>
   );
 }
