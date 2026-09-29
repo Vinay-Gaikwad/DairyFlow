@@ -329,7 +329,12 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .loan-heading-actions { align-items: flex-end; flex-direction: column-reverse; }
 }
 .report-controls { margin: 12px 0; padding: 14px 16px; }
+.report-kind-tabs { display: flex; gap: 5px; width: fit-content; margin: 10px 0 12px; padding: 4px; border: 1px solid #e7eaf0; border-radius: 9px; background: #f5f7fa; }
+.report-kind-tab { min-height: 31px; padding: 0 13px; border: 0; border-radius: 6px; background: transparent; color: #758198; font: inherit; font-size: 10px; font-weight: 600; cursor: pointer; }
+.report-kind-tab.selected { background: #fff; color: #34425b; box-shadow: 0 1px 4px #1d2c4017; }
+.report-kind-tab:focus-visible { outline: 2px solid #6479e8; outline-offset: 2px; }
 .report-filter-row { display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)) auto; align-items: end; gap: 10px; }
+.report-financial-filters { grid-template-columns: repeat(3, minmax(120px, 1fr)) auto; }
 .report-filter-row .field-label { display: flex; flex-direction: column; gap: 5px; color: #748198; font-size: 9px; }
 .report-filter-row input, .report-filter-row select { height: 34px; width: 100%; border: 1px solid #e1e6ee; border-radius: 7px; padding: 0 8px; background: #fff; color: #36435a; font-size: 10px; }
 .report-filter-row .primary-button { min-height: 34px; padding: 0 12px; font-size: 10px; white-space: nowrap; }
@@ -340,14 +345,22 @@ button:disabled { cursor: not-allowed; opacity: .55; }
 .report-results { margin-top: 0; }
 .report-actions { display: flex; gap: 6px; }
 .report-table { min-width: 750px; }
+.payment-reconciliation-table { min-width: 900px; }
+.report-breakdown { display: block; max-width: 260px; color: #748198; font-size: 9px; line-height: 1.55; }
+.loan-reconciliation-table { min-width: 1040px; }
 .report-total-row td { border-top: 1px solid #e5e9f0; background: #fafbfe; color: #29364c; font-weight: 700; }
 @media (max-width: 1050px) {
-  .report-filter-row { grid-template-columns: repeat(2, minmax(140px, 1fr)); }
+  .report-filter-row, .report-financial-filters { grid-template-columns: repeat(2, minmax(140px, 1fr)); }
   .report-summary-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .report-kind-tabs { width: 100%; }
+  .report-kind-tab { flex: 1; padding: 0 7px; }
+  .report-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media print {
   body, .app-shell, .workspace { background: #fff !important; }
-  .sidebar, .topbar, .report-controls, .report-actions, .collection-page-heading .refresh-button { display: none !important; }
+  .sidebar, .topbar, .report-controls, .report-actions, .report-kind-tabs, .collection-page-heading .refresh-button { display: none !important; }
   .workspace { width: 100% !important; margin: 0 !important; }
   .dashboard-content { max-width: none !important; padding: 0 !important; }
   .report-page { color: #111 !important; }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aggregateCollectionReport, calculateLoanRecovery, calculateMilkAmounts, calculateRate, sumMoney } from './index.js';
+import { aggregateCollectionReport, aggregateLoanReconciliation, aggregatePaymentReconciliation, calculateLoanRecovery, calculateMilkAmounts, calculateRate, sumMoney } from './index.js';
 
 describe('calculateMilkAmounts', () => {
   it('uses decimal arithmetic and rounds money to paise', () => {
@@ -94,6 +94,35 @@ describe('aggregateCollectionReport', () => {
     ], 'customer')).toEqual([
       { key: '001\u0000Anita', label: '001 · Anita', collectionCount: 1, quantityLiters: '0.2', grossAmount: '6.01', loanRecovery: '0.00', netAmount: '6.01' },
       { key: '002\u0000Meera', label: '002 · Meera', collectionCount: 2, quantityLiters: '1.4', grossAmount: '50.01', loanRecovery: '7.00', netAmount: '43.01' },
+    ]);
+  });
+});
+
+describe('financial reconciliation reports', () => {
+  it('shows payment reversals separately and subtracts them from net receipts', () => {
+    expect(aggregatePaymentReconciliation([
+      { paidOn: '2026-09-21', customerCode: '001', customerName: 'Anita', mode: 'CASH', amount: '1250.10', reversal: false },
+      { paidOn: '2026-09-22', customerCode: '001', customerName: 'Anita', mode: 'UPI', amount: '250.05', reversal: false },
+      { paidOn: '2026-09-23', customerCode: '001', customerName: 'Anita', mode: 'UPI', amount: '25.05', reversal: true },
+    ])).toEqual([
+      { key: '001\u0000Anita', label: '001 · Anita', entries: 3, received: '1500.15', reversed: '25.05', netReceived: '1475.10', modeBreakdown: [
+        { mode: 'CASH', entries: 1, netReceived: '1250.10' },
+        { mode: 'UPI', entries: 2, netReceived: '225.00' },
+      ] },
+    ]);
+  });
+
+  it('reconciles loan opening, disbursement, recoveries, adjustments, and closing balance', () => {
+    expect(aggregateLoanReconciliation([
+      { id: 'loan-1', customerCode: '001', customerName: 'Anita', principalAmount: '1000.00', startedOn: '2026-09-01' },
+      { id: 'loan-2', customerCode: '001', customerName: 'Anita', principalAmount: '500.00', startedOn: '2026-09-21' },
+    ], [
+      { loanId: 'loan-1', transactionDate: '2026-09-10', kind: 'MANUAL_PAYMENT', amount: '-125.10' },
+      { loanId: 'loan-1', transactionDate: '2026-09-22', kind: 'COLLECTION_RECOVERY', amount: '-25.05' },
+      { loanId: 'loan-1', transactionDate: '2026-09-23', kind: 'ADJUSTMENT', amount: '10.00' },
+      { loanId: 'loan-2', transactionDate: '2026-09-21', kind: 'CREATED', amount: '0.00' },
+    ], '2026-09-20', '2026-09-30')).toEqual([
+      { key: '001\u0000Anita', label: '001 · Anita', loans: 2, activityCount: 3, openingBalance: '874.90', issued: '500.00', repayments: '25.05', adjustments: '10.00', closingBalance: '1359.85' },
     ]);
   });
 });
