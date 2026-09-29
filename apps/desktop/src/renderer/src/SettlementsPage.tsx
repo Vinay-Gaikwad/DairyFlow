@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Check, Download, FileText, LoaderCircle, Printer, RefreshCw, WalletCards, X } from 'lucide-react';
-import { sumMoney } from '@dairyflow/domain';
+import { calculateSettlementBalance, calculateSettlementPayments } from '@dairyflow/domain';
 import { billingPeriodForDate, dairyLocalDate, formatInr } from '@dairyflow/utils';
 import { settlementPaymentSchema } from '@dairyflow/validation';
 import type { DairySession } from '@dairyflow/shared';
@@ -23,7 +23,7 @@ interface BillRow {
   customers: { customer_code: string; name: string; address: string | null; mobile: string | null } | null;
 }
 
-interface BillPayment { bill_id: string; amount: string }
+interface BillPayment { bill_id: string; amount: string; reverses_payment_id: string | null }
 interface CollectionSnapshot {
   collection_date: string; collection_time: string; shift: string; milk_type: string; quantity_liters: string;
   fat: string; snf: string | null; rate: string; gross_amount: string; net_amount: string;
@@ -91,9 +91,9 @@ export function SettlementsPage({ session }: { session: DairySession }) {
       setBills(rows);
       if (!rows.length) { setPayments([]); return; }
       const { data: paymentRows, error: paymentError } = await supabase.from('payments')
-        .select('bill_id, amount').eq('dairy_id', session.dairyId).in('bill_id', rows.map((row) => row.id));
+        .select('bill_id, amount, reverses_payment_id').eq('dairy_id', session.dairyId).in('bill_id', rows.map((row) => row.id));
       if (paymentError) throw new Error('Unable to load settlement payments.');
-      setPayments((paymentRows ?? []).map((payment) => ({ bill_id: payment.bill_id, amount: String(payment.amount) })));
+      setPayments((paymentRows ?? []).map((payment) => ({ bill_id: payment.bill_id, amount: String(payment.amount), reverses_payment_id: payment.reverses_payment_id })));
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to load this settlement period.');
     } finally {
@@ -103,8 +103,9 @@ export function SettlementsPage({ session }: { session: DairySession }) {
 
   useEffect(() => { void load(); }, [load]);
 
-  const paidFor = (billId: string) => sumMoney(payments.filter((payment) => payment.bill_id === billId).map((payment) => payment.amount));
-  const dueFor = (bill: BillRow) => sumMoney([bill.net_payable, bill.previous_balance, `-${paidFor(bill.id)}`]);
+  const paidFor = (billId: string) => calculateSettlementPayments(payments.filter((payment) => payment.bill_id === billId)
+    .map((payment) => ({ amount: payment.amount, reversal: payment.reverses_payment_id !== null })));
+  const dueFor = (bill: BillRow) => calculateSettlementBalance({ netPayable: bill.net_payable, previousBalance: bill.previous_balance, paymentsReceived: paidFor(bill.id) });
 
   const generate = async () => {
     if (!supabase || !range) return;
@@ -204,7 +205,9 @@ export function SettlementsPage({ session }: { session: DairySession }) {
     setSuccess(result === 'SAVED' ? 'A5 settlement PDF saved.' : result === 'CANCELLED' ? 'PDF save cancelled.' : 'A5 settlement PDF could not be saved.');
   };
 
-  const paidTotal = useMemo(() => sumMoney(payments.map((payment) => payment.amount)), [payments]);
+  const paidTotal = useMemo(() => calculateSettlementPayments(payments.map((payment) => ({
+    amount: payment.amount, reversal: payment.reverses_payment_id !== null,
+  }))), [payments]);
   return (
     <section className="module-page">
       <div className="collection-page-heading"><div><div className="eyebrow">SETTLEMENTS</div><h1>Payments & bills</h1><p>{customMode ? 'Choose an exact date range for this settlement.' : 'Generate statements for 1–10, 11–20, or 21–month-end periods.'}</p></div><span className={`save-state ${navigator.onLine ? 'network-on' : 'network-off'}`}><span />{navigator.onLine ? 'Server connected' : 'Offline · view unavailable'}</span></div>

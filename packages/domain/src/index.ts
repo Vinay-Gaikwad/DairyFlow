@@ -36,6 +36,20 @@ export function sumMoney(values: readonly string[]): string {
   return money(values.reduce((total, value) => total.plus(decimal(value, 'Amount')), new Decimal(0)));
 }
 
+export function calculateSettlementPayments(
+  payments: readonly { amount: string; reversal: boolean }[],
+): string {
+  return sumMoney(payments.map((payment) => payment.reversal ? `-${payment.amount}` : payment.amount));
+}
+
+export function calculateSettlementBalance(input: {
+  netPayable: string;
+  previousBalance: string;
+  paymentsReceived: string;
+}): string {
+  return sumMoney([input.netPayable, input.previousBalance, `-${input.paymentsReceived}`]);
+}
+
 export interface CollectionReportRecord {
   collectionDate: string;
   customerCode: string;

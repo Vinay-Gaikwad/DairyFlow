@@ -19,6 +19,7 @@ This status describes the code in this repository. Passing a local build does no
 - Desktop Sync Status page with tenant-scoped pending/retry/conflict/synced counts, last successful sync, manual batch sync, and an immediate retry action for reviewed conflicts.
 - Desktop security review tightened packaged renderer trust and navigation, and migration `202609290007` restricts direct writes to audited financial RPCs. See `SECURITY_REVIEW.md` for scope and validation limits.
 - Android Expo collection workflow with encrypted SQLite, cached reference data, offline session restoration, persistent navigation, queued collection sync, and automatic retry when connectivity returns.
+- Android local collection receipts with 2×2 system printing/PDF sharing, plus a settlement page with tenant-scoped bill loading, statement generation, A5 system printing, and PDF sharing through the native share sheet. Settlements require a live server; payment ledgers are not cached offline.
 - Shared schemas, business calculations, sync protocol, tests, and Supabase migrations for tenant access, audit records, collection sync, rate-chart publishing, settlements, and payments.
 - Cloudflare Worker for rate-limited public dairy-code lookup.
 - Windows installer configuration and CI definitions for type/lint/tests, Windows packaging, and Android native debug APK packaging.
@@ -27,7 +28,7 @@ This status describes the code in this repository. Passing a local build does no
 
 - Configure a real Supabase project, apply and validate every migration/RPC (including `202609290007`) against PostgreSQL, create the first dairy and owner membership, and exercise RLS using separate tenant accounts.
 - Supply production Supabase and Cloudflare configuration. Configure OTP delivery, domains, backups, monitoring, and account recovery.
-- Implement Android settlement documents and system print/PDF sharing. Bluetooth ESC/POS requires a separate native adapter and hardware validation.
+- Bluetooth ESC/POS requires a separate native adapter and hardware validation; verify Android print layout and share/save behavior on physical devices.
 - Add device-level testing for Android SQLCipher, interrupted sync, concurrent settlements/payments, printer dimensions, accessibility, and recovery from local database loss.
 - Sign the Windows installer and Android release bundle with owner-controlled release credentials. The local Windows installer is unsigned; the Android artifact from `assembleDebug` is a development build.
 

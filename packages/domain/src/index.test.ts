@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aggregateCollectionReport, aggregateLoanReconciliation, aggregatePaymentReconciliation, calculateLoanRecovery, calculateMilkAmounts, calculateRate, sumMoney } from './index.js';
+import { aggregateCollectionReport, aggregateLoanReconciliation, aggregatePaymentReconciliation, calculateLoanRecovery, calculateMilkAmounts, calculateRate, calculateSettlementBalance, calculateSettlementPayments, sumMoney } from './index.js';
 
 describe('calculateMilkAmounts', () => {
   it('uses decimal arithmetic and rounds money to paise', () => {
@@ -82,6 +82,18 @@ describe('calculateLoanRecovery', () => {
 describe('sumMoney', () => {
   it('totals large financial values without binary floating point drift', () => {
     expect(sumMoney(['999999999999.99', '0.01', '0.02'])).toBe('1000000000000.02');
+  });
+});
+
+describe('settlement payment totals', () => {
+  it('subtracts reversed payments and calculates the remaining payable with decimals', () => {
+    const paymentsReceived = calculateSettlementPayments([
+      { amount: '50.10', reversal: false },
+      { amount: '25.05', reversal: false },
+      { amount: '5.05', reversal: true },
+    ]);
+    expect(paymentsReceived).toBe('70.10');
+    expect(calculateSettlementBalance({ netPayable: '101.25', previousBalance: '10.00', paymentsReceived })).toBe('41.15');
   });
 });
 

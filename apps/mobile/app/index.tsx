@@ -14,6 +14,10 @@ import { deactivateMobileStore, getMobileDeviceId, getMobileStore, activateMobil
 import { refreshMobileReferenceData, syncMobileOutbox } from '../src/mobile-sync';
 import { supabase, runtimeConfigured } from '../src/supabase';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { MobileSettlements } from '../src/MobileSettlements';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import { renderDailyReceiptHtml, type DailyReceiptModel } from '@dairyflow/printing';
 
 const contextKey = 'dairyflow.active-context';
 
@@ -197,7 +201,7 @@ function Login({ onSession }: { onSession: (session: DairySession) => void }) {
 }
 
 function Dashboard({ session, onSignOut, backgroundSyncError }: { session: DairySession; onSignOut: () => Promise<void>; backgroundSyncError: string | null }) {
-  const [page, setPage] = useState<'Dashboard' | 'Collection' | 'Records'>('Dashboard');
+  const [page, setPage] = useState<'Dashboard' | 'Collection' | 'Records' | 'Payments / 10-Day Bills'>('Dashboard');
   const queryClient = useQueryClient();
   const date = dairyLocalDate();
   const query = useQuery({
@@ -207,10 +211,10 @@ function Dashboard({ session, onSignOut, backgroundSyncError }: { session: Dairy
   useEffect(() => {
     try {
       const previous = getMobileStore().getNavigationPage();
-      if (previous === 'Dashboard' || previous === 'Collection' || previous === 'Records') setPage(previous);
+      if (previous === 'Dashboard' || previous === 'Collection' || previous === 'Records' || previous === 'Payments / 10-Day Bills') setPage(previous);
     } catch { /* Session activation owns any local database errors. */ }
   }, [session.dairyId, session.userId]);
-  const navigate = (next: 'Dashboard' | 'Collection' | 'Records') => {
+  const navigate = (next: 'Dashboard' | 'Collection' | 'Records' | 'Payments / 10-Day Bills') => {
     setPage(next);
     try { getMobileStore().saveNavigationPage(next); } catch { /* Current screen still remains available. */ }
   };
@@ -219,7 +223,7 @@ function Dashboard({ session, onSignOut, backgroundSyncError }: { session: Dairy
       <View style={styles.dashboardTop}><View><Text style={styles.dashboardEyebrow}>DAIRYFLOW · OVERVIEW</Text><Text style={styles.dashboardTitle}>Good day.</Text></View><Pressable onPress={() => void onSignOut()} accessibilityLabel="Sign out" style={styles.signOutButton}><LogOut color="#758198" size={18} /></Pressable></View>
       <Text style={styles.dairyWelcome}>{session.dairyName}</Text>
       <View style={styles.mobileNav}>
-        {(['Dashboard', 'Collection', 'Records'] as const).map((item) => <Pressable key={item} onPress={() => navigate(item)} style={[styles.mobileNavItem, page === item && styles.mobileNavItemActive]}><Text style={[styles.mobileNavText, page === item && styles.mobileNavTextActive]}>{item === 'Collection' ? 'Daily collection' : item === 'Records' ? 'Records' : item}</Text></Pressable>)}
+        {(['Dashboard', 'Collection', 'Records', 'Payments / 10-Day Bills'] as const).map((item) => <Pressable key={item} onPress={() => navigate(item)} style={[styles.mobileNavItem, page === item && styles.mobileNavItemActive]}><Text style={[styles.mobileNavText, page === item && styles.mobileNavTextActive]}>{item === 'Collection' ? 'Collection' : item === 'Payments / 10-Day Bills' ? 'Bills' : item}</Text></Pressable>)}
       </View>
       {backgroundSyncError ? <Text style={styles.mobileSyncError}>Sync issue: {backgroundSyncError}</Text> : null}
       {page === 'Dashboard' ? <>
@@ -229,7 +233,8 @@ function Dashboard({ session, onSignOut, backgroundSyncError }: { session: Dairy
         <View style={styles.connectionMobile}><View style={styles.onlineDot} /><Text style={styles.connectionText}>Totals come from this phone’s encrypted local cache.</Text></View>
         {query.isError ? <Text style={styles.message}>Unable to read the local dashboard. Reopen the app and try again.</Text> : null}
         <Pressable onPress={() => void queryClient.invalidateQueries({ queryKey: ['dashboard', session.dairyId, date] })} style={styles.refreshMobile}><RefreshCw color="#425ff0" size={16} /><Text style={styles.refreshText}>Refresh dashboard</Text></Pressable>
-      </> : page === 'Collection' ? <MobileCollection session={session} onSaved={() => void queryClient.invalidateQueries({ queryKey: ['dashboard', session.dairyId, date] })} /> : <MobileRecords />}
+      </> : page === 'Collection' ? <MobileCollection session={session} onSaved={() => void queryClient.invalidateQueries({ queryKey: ['dashboard', session.dairyId, date] })} />
+        : page === 'Records' ? <MobileRecords /> : <MobileSettlements session={session} />}
     </ScrollView>
   );
 }
@@ -252,6 +257,8 @@ function MobileCollection({ session, onSaved }: { session: DairySession; onSaved
   const [selected, setSelected] = useState<LocalCustomerSearchResult | null>(null);
   const [quote, setQuote] = useState<ReturnType<ReturnType<typeof getMobileStore>['quoteCollection']> | null>(null);
   const [receipt, setReceipt] = useState<SavedLocalCollection | null>(null);
+  const [receiptAction, setReceiptAction] = useState<'print' | 'share' | null>(null);
+  const [receiptActionError, setReceiptActionError] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const input = useMemo(() => {
@@ -331,7 +338,39 @@ function MobileCollection({ session, onSaved }: { session: DairySession; onSaved
     finally { setBusy(false); }
   };
 
-  if (receipt) return <View style={styles.mobileReceipt}><View style={styles.receiptMark}><Check color="#258859" size={19} /></View><Text style={styles.mobileSectionTitle}>Collection saved</Text><Text style={styles.mobileMuted}>Saved on this phone; sync will retry when a connection is available.</Text><View style={styles.receiptLine}><Text>Receipt number</Text><Text>{receipt.receiptNumber.slice(-12)}</Text></View><View style={styles.receiptLine}><Text>Customer</Text><Text>{receipt.customerName}</Text></View><View style={styles.receiptLine}><Text>Net payable</Text><Text style={styles.receiptTotal}>{formatInr(receipt.netAmount)}</Text></View><Pressable style={styles.primaryButton} onPress={() => setReceipt(null)}><Text style={styles.primaryButtonText}>Close and enter next</Text><ArrowRight color="#fff" size={17} /></Pressable></View>;
+  const receiptModel = (saved: SavedLocalCollection): DailyReceiptModel => ({
+    dairyName: session.dairyName, dairyCode: session.dairyCode,
+    date: saved.collectionDate, time: saved.collectionTime, receiptNumber: saved.receiptNumber,
+    customerCode: saved.customerCode, customerName: saved.customerName,
+    shift: saved.shift === 'MORNING' ? 'Morning' : 'Evening',
+    milkType: saved.milkType === 'COW' ? 'Cow' : 'Buffalo',
+    quantityLiters: saved.quantityLiters, fat: saved.fat, snf: saved.snf, clr: saved.clr,
+    rate: saved.rate, grossAmount: saved.grossAmount, reduction: saved.reduction,
+    loanRecovery: saved.loanRecovery, bonus: saved.bonus, netAmount: saved.netAmount,
+    footerMessage: session.dairyFooterMessage || 'Thank you for your continued support.',
+  });
+
+  const printReceipt = async () => {
+    if (!receipt) return;
+    setReceiptAction('print'); setReceiptActionError('');
+    try {
+      await Print.printAsync({ html: renderDailyReceiptHtml(receiptModel(receipt)) });
+    } catch { setReceiptActionError('The 2×2 receipt could not be opened in the Android print dialog.'); }
+    finally { setReceiptAction(null); }
+  };
+
+  const shareReceiptPdf = async () => {
+    if (!receipt) return;
+    setReceiptAction('share'); setReceiptActionError('');
+    try {
+      if (!(await Sharing.isAvailableAsync())) throw new Error('Sharing unavailable');
+      const { uri } = await Print.printToFileAsync({ html: renderDailyReceiptHtml(receiptModel(receipt)) });
+      await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: `Milk receipt ${receipt.receiptNumber}` });
+    } catch { setReceiptActionError('The receipt PDF could not be created or shared on this device.'); }
+    finally { setReceiptAction(null); }
+  };
+
+  if (receipt) return <View style={styles.mobileReceipt}><View style={styles.receiptMark}><Check color="#258859" size={19} /></View><Text style={styles.mobileSectionTitle}>Collection saved</Text><Text style={styles.mobileMuted}>Saved on this phone; sync will retry when a connection is available.</Text><View style={styles.receiptLine}><Text>Receipt number</Text><Text>{receipt.receiptNumber.slice(-12)}</Text></View><View style={styles.receiptLine}><Text>Customer</Text><Text>{receipt.customerName}</Text></View><View style={styles.receiptLine}><Text>Net payable</Text><Text style={styles.receiptTotal}>{formatInr(receipt.netAmount)}</Text></View>{receiptActionError ? <Text accessibilityRole="alert" style={styles.message}>{receiptActionError}</Text> : null}<View style={styles.receiptActions}><Pressable disabled={receiptAction !== null} style={[styles.receiptAction, receiptAction !== null && styles.buttonDisabled]} onPress={() => void printReceipt()}><Text style={styles.receiptActionText}>{receiptAction === 'print' ? 'Preparing…' : 'Print 2×2'}</Text></Pressable><Pressable disabled={receiptAction !== null} style={[styles.receiptAction, receiptAction !== null && styles.buttonDisabled]} onPress={() => void shareReceiptPdf()}><Text style={styles.receiptActionText}>{receiptAction === 'share' ? 'Preparing…' : 'Share PDF'}</Text></Pressable></View><Pressable disabled={receiptAction !== null} style={styles.primaryButton} onPress={() => { setReceipt(null); setReceiptActionError(''); }}><Text style={styles.primaryButtonText}>Close and enter next</Text><ArrowRight color="#fff" size={17} /></Pressable></View>;
 
   return <View style={styles.mobileModule}>
     <View style={styles.mobileModuleHeading}><Text style={styles.mobileSectionTitle}>Daily collection</Text><Text style={styles.mobileMuted}>Enter and save locally, even when offline.</Text></View>
@@ -448,6 +487,9 @@ const styles = StyleSheet.create({
   mobileReceipt: { alignItems: 'stretch', padding: 20, borderRadius: 14, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e6ebf2' },
   receiptMark: { alignSelf: 'center', width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: '#e7f6ed', marginBottom: 11 },
   receiptLine: { minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderBottomWidth: 1, borderBottomColor: '#edf0f5' },
+  receiptActions: { flexDirection: 'row', gap: 8, marginTop: 14 },
+  receiptAction: { flex: 1, minHeight: 43, alignItems: 'center', justifyContent: 'center', borderRadius: 9, backgroundColor: '#eef2ff' },
+  receiptActionText: { color: '#405dec', fontSize: 10, fontWeight: '700' },
   receiptTotal: { color: '#202d45', fontSize: 11, fontWeight: '800' },
   recordRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, borderBottomWidth: 1, borderBottomColor: '#edf0f5' },
   recordMain: { flex: 1 },
