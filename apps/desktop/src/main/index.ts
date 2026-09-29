@@ -32,6 +32,7 @@ import {
   secureStorageWriteSchema,
 } from './ipc-schemas.js';
 import { openEncryptedDatabase, type LocalDatabase } from './local-database.js';
+import { isTrustedRendererUrl } from './renderer-security.js';
 
 const databaseKeyName = 'dairyflow.database-key';
 const defaultPrinterSettings = { dailyReceiptPrinter: null, settlementPrinter: null, silentPrintEnabled: false } as const;
@@ -41,15 +42,7 @@ let localDatabaseError: string | null = null;
 let activeContext: { dairyId: string; userId: string; role: 'OWNER' | 'MANAGER' | 'OPERATOR' } | null = null;
 
 function trustedSender(url: string): boolean {
-  if (url.startsWith('file://')) {
-    try {
-      return new URL(url).pathname.endsWith('/out/renderer/index.html');
-    } catch {
-      return false;
-    }
-  }
-  const devUrl = process.env.ELECTRON_RENDERER_URL;
-  return Boolean(devUrl && new URL(url).origin === new URL(devUrl).origin);
+  return isTrustedRendererUrl(url, join(__dirname, '../renderer/index.html'), process.env.ELECTRON_RENDERER_URL);
 }
 
 function assertTrustedSender(url: string): void {
@@ -605,6 +598,9 @@ async function createWindow(): Promise<void> {
       sandbox: true,
       webSecurity: true,
     },
+  });
+  window.webContents.on('will-navigate', (event, url) => {
+    if (!trustedSender(url)) event.preventDefault();
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   if (process.env.ELECTRON_RENDERER_URL) await window.loadURL(process.env.ELECTRON_RENDERER_URL);

@@ -55,12 +55,21 @@ function driverFor(database: DatabaseSync): LocalSqliteDriver {
   };
 }
 
-function seedStore(role: LocalStoreContext['role'] = 'OWNER') {
+function seedStore(
+  role: LocalStoreContext['role'] = 'OWNER',
+  now: () => Date = () => new Date('2026-10-01T00:15:00.000Z'),
+) {
   const database = createDatabase();
   const driver = driverFor(database);
   const ids = [...generatedIds];
+  let generatedIdSequence = 100;
   const context: LocalStoreContext = { dairyId, userId, deviceId, role };
-  const store = new LocalDairyStore(driver, context, () => ids.shift() ?? '00000000-0000-4000-8000-000000000099', () => new Date('2026-10-01T00:15:00.000Z'));
+  const store = new LocalDairyStore(driver, context, () => {
+    const next = ids.shift();
+    if (next) return next;
+    generatedIdSequence += 1;
+    return `00000000-0000-4000-8000-${String(generatedIdSequence).padStart(12, '0')}`;
+  }, now);
   driver.run(`INSERT INTO local_customers (id, dairy_id, customer_code, name, mobile, milk_type, active, version, updated_at)
     VALUES (?, ?, '001', 'Anita Rao', NULL, 'COW', 1, 1, '2026-09-29T00:00:00.000Z')`, [customerId, dairyId]);
   driver.run(`INSERT INTO local_rate_chart_versions (
@@ -188,6 +197,65 @@ describe('LocalDairyStore', () => {
       last_error_code: 'PROCESS_INTERRUPTED',
     });
     expect(database.prepare('SELECT sync_status FROM local_collections').get()).toEqual({ sync_status: 'PENDING' });
+  });
+
+  it('keeps a 1,000-entry collection queue unique and retries one deferred operation exactly once', async () => {
+    let now = new Date('2026-10-01T00:15:00.000Z');
+    const { database, store } = seedStore('OWNER', () => now);
+    const collectionCount = 1_000;
+    for (let index = 0; index < collectionCount; index += 1) {
+      const draftId = `00000000-0000-4000-8000-${String(10_000 + index).padStart(12, '0')}`;
+      store.saveCollection(input({ draftId }));
+    }
+
+    const identities = database.prepare(`
+      SELECT COUNT(*) AS total, COUNT(DISTINCT receipt_number) AS receipts,
+        COUNT(DISTINCT id) AS collections FROM local_collections
+    `).get();
+    expect(identities).toEqual({ total: collectionCount, receipts: collectionCount, collections: collectionCount });
+    expect(database.prepare('SELECT COUNT(*) AS count FROM sync_outbox').get()).toEqual({ count: collectionCount });
+
+    const firstBatch = await store.claimBatch(500);
+    expect(firstBatch).toHaveLength(100);
+    const deferred = firstBatch[0]!;
+    const retryAt = new Date(now.getTime() + 60_000).toISOString();
+    await store.scheduleRetry(deferred.operationId, 'NETWORK_ERROR', 'temporary outage', retryAt);
+    for (const operation of firstBatch.slice(1)) {
+      await store.markSynced(operation.operationId, operation.entityId);
+    }
+
+    let processed = firstBatch.length;
+    while (processed < collectionCount) {
+      const batch = await store.claimBatch(100);
+      expect(batch.length).toBeGreaterThan(0);
+      expect(batch.some((operation) => operation.operationId === deferred.operationId)).toBe(false);
+      for (const operation of batch) {
+        await store.markSynced(operation.operationId, operation.entityId);
+      }
+      processed += batch.length;
+    }
+    expect(await store.claimBatch(100)).toHaveLength(0);
+
+    now = new Date(retryAt);
+    const retriedBatch = await store.claimBatch(100);
+    expect(retriedBatch).toHaveLength(1);
+    expect(retriedBatch[0]).toMatchObject({ operationId: deferred.operationId, attemptCount: 2 });
+    await store.markSynced(deferred.operationId, deferred.entityId);
+
+    expect(database.prepare("SELECT COUNT(*) AS count FROM sync_outbox WHERE state <> 'SYNCED'").get()).toEqual({ count: 0 });
+    expect(database.prepare('SELECT COUNT(*) AS count FROM local_collections WHERE sync_status <> \'SYNCED\'').get()).toEqual({ count: 0 });
+    expect(database.prepare('SELECT attempt_count FROM sync_outbox WHERE operation_id = ?').get(deferred.operationId)).toEqual({ attempt_count: 2 });
+    expect(database.prepare('SELECT COUNT(DISTINCT operation_id) AS count FROM sync_outbox').get()).toEqual({ count: collectionCount });
+  });
+
+  it('rejects reference data from a different dairy without writing it locally', () => {
+    const { database, store } = seedStore();
+    expect(() => store.upsertCustomers([{
+      id: '00000000-0000-4000-8000-000000000020', dairyId: '00000000-0000-4000-8000-000000000099',
+      customerCode: 'X-1', name: 'Other dairy customer', mobile: null, address: null,
+      milkType: 'COW', joiningDate: '2026-09-01', active: true, version: 1, updatedAt: '2026-09-29T00:00:00.000Z',
+    }])).toThrow(/different dairy/);
+    expect(database.prepare('SELECT COUNT(*) AS count FROM local_customers').get()).toEqual({ count: 1 });
   });
 
   it('persists only supported navigation pages per dairy user', () => {

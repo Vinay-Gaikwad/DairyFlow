@@ -14,6 +14,8 @@ This status describes the code in this repository. Passing a local build does no
 - Owner settings for dairy identity, timezone, receipt footer, and standard or custom settlement periods; custom billing dates are overlap-checked by the server.
 - Owner-managed dairy memberships with verified-phone access, role changes, suspension/restore, profile names, audit entries, and a last-active-owner guard.
 - Windows printer selection for 2×2 receipts and A5 statements, encrypted per-device preferences, opt-in silent printing, and customer-free test prints.
+- Offline stress coverage for 1,000 queued collections, bounded batch processing, deferred retry recovery, receipt uniqueness, and local dairy isolation; retry backoff remains within its configured cap.
+- Desktop security review tightened packaged renderer trust and navigation, and migration `202609290007` restricts direct writes to audited financial RPCs. See `SECURITY_REVIEW.md` for scope and validation limits.
 - Android Expo collection workflow with encrypted SQLite, cached reference data, offline session restoration, persistent navigation, queued collection sync, and automatic retry when connectivity returns.
 - Shared schemas, business calculations, sync protocol, tests, and Supabase migrations for tenant access, audit records, collection sync, rate-chart publishing, settlements, and payments.
 - Cloudflare Worker for rate-limited public dairy-code lookup.
@@ -21,7 +23,7 @@ This status describes the code in this repository. Passing a local build does no
 
 ## Still required for a production rollout
 
-- Configure a real Supabase project, apply and validate every migration/RPC against PostgreSQL, create the first dairy and owner membership, and exercise RLS using separate tenant accounts.
+- Configure a real Supabase project, apply and validate every migration/RPC (including `202609290007`) against PostgreSQL, create the first dairy and owner membership, and exercise RLS using separate tenant accounts.
 - Supply production Supabase and Cloudflare configuration. Configure OTP delivery, domains, backups, monitoring, and account recovery.
 - Extend reports to payments and loan reconciliation; add sync conflict review.
 - Implement Android settlement documents and system print/PDF sharing. Bluetooth ESC/POS requires a separate native adapter and hardware validation.

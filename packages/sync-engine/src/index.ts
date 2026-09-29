@@ -48,7 +48,7 @@ export interface ProcessSyncSummary {
 export function retryDelayMs(attemptCount: number, random = Math.random, maxMs = 15 * 60_000): number {
   const exponent = Math.max(0, Math.min(attemptCount - 1, 12));
   const base = Math.min(1_000 * 2 ** exponent, maxMs);
-  return Math.floor(base * (0.75 + random() * 0.5));
+  return Math.min(maxMs, Math.floor(base * (0.75 + random() * 0.5)));
 }
 
 export async function processOutbox(options: ProcessSyncOptions): Promise<ProcessSyncSummary> {
