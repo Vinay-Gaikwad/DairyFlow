@@ -20,25 +20,9 @@ async function registerDevice(client: SupabaseClient, session: DairySession): Pr
   if (insertError) throw new Error('Unable to register this phone with the dairy.');
 }
 
-export async function refreshMobileReferenceData(client: SupabaseClient, session: DairySession): Promise<void> {
+export async function refreshMobileRateCharts(client: SupabaseClient, session: DairySession): Promise<void> {
   const store = getMobileStore();
-  await registerDevice(client, session);
   const pageSize = 500;
-
-  for (let from = 0; ; from += pageSize) {
-    const { data, error } = await client.from('customers')
-      .select('id, dairy_id, customer_code, name, mobile, address, milk_type, joining_date, active, version, updated_at')
-      .eq('dairy_id', session.dairyId).order('id').range(from, from + pageSize - 1);
-    if (error) throw new Error('Unable to download the customer list.');
-    const rows = data ?? [];
-    store.upsertCustomers(rows.map((row) => ({
-      id: row.id, dairyId: row.dairy_id, customerCode: row.customer_code, name: row.name,
-      mobile: row.mobile, address: row.address, milkType: row.milk_type,
-      joiningDate: row.joining_date, active: row.active, version: row.version, updatedAt: row.updated_at,
-    })));
-    if (rows.length < pageSize) break;
-  }
-
   const { data: chartRows, error: chartError } = await client.from('rate_charts')
     .select('id, name, milk_type, basis, active').eq('dairy_id', session.dairyId)
     .is('archived_at', null).order('id');
@@ -89,6 +73,28 @@ export async function refreshMobileReferenceData(client: SupabaseClient, session
     }];
   });
   if (versions.length) store.upsertRateChartVersions(versions);
+}
+
+export async function refreshMobileReferenceData(client: SupabaseClient, session: DairySession): Promise<void> {
+  const store = getMobileStore();
+  await registerDevice(client, session);
+  const pageSize = 500;
+
+  for (let from = 0; ; from += pageSize) {
+    const { data, error } = await client.from('customers')
+      .select('id, dairy_id, customer_code, name, mobile, address, milk_type, joining_date, active, version, updated_at')
+      .eq('dairy_id', session.dairyId).order('id').range(from, from + pageSize - 1);
+    if (error) throw new Error('Unable to download the customer list.');
+    const rows = data ?? [];
+    store.upsertCustomers(rows.map((row) => ({
+      id: row.id, dairyId: row.dairy_id, customerCode: row.customer_code, name: row.name,
+      mobile: row.mobile, address: row.address, milkType: row.milk_type,
+      joiningDate: row.joining_date, active: row.active, version: row.version, updatedAt: row.updated_at,
+    })));
+    if (rows.length < pageSize) break;
+  }
+
+  await refreshMobileRateCharts(client, session);
 
   for (let from = 0; ; from += pageSize) {
     const { data, error } = await client.from('loans')

@@ -288,6 +288,22 @@ describe('LocalDairyStore', () => {
     expect(database.prepare('SELECT COUNT(*) AS count FROM local_customers').get()).toEqual({ count: 1 });
   });
 
+  it('lists tenant-scoped cached rate chart versions for offline review', () => {
+    const { store } = seedStore();
+    store.upsertRateChartVersions([{
+      id: chartVersionId, dairyId, chartId, chartName: 'Cow Standard', version: 2,
+      basis: 'FAT', milkType: 'COW', effectiveFrom: '2026-09-29T00:00:00.000Z',
+      effectiveUntil: null, active: true, entries: [{ fat: '3.5', snf: null, rate: '34.00' }],
+    }]);
+    expect(store.listRateChartVersions()).toEqual([{
+      id: chartVersionId, dairyId, chartId, chartName: 'Cow Standard', version: 2,
+      basis: 'FAT', milkType: 'COW', effectiveFrom: '2026-09-29T00:00:00.000Z',
+      effectiveUntil: null, active: true, entries: [{ fat: '3.5', snf: null, rate: '34.00' }],
+    }]);
+    store.upsertRateChartVersions([]);
+    expect(store.listRateChartVersions()).toMatchObject([{ active: false }]);
+  });
+
   it('persists only supported navigation pages per dairy user', () => {
     const { store } = seedStore();
     store.saveNavigationPage('Daily collection');

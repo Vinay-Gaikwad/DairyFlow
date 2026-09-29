@@ -283,13 +283,9 @@ export class LocalDairyStore implements OutboxStore {
 
   upsertRateChartVersions(versions: readonly RateChartVersionSnapshot[]): void {
     this.driver.transaction(() => {
-      const types = [...new Set(versions.filter((version) => version.active).map((version) => version.milkType))];
-      for (const milkType of types) {
-        this.driver.run(
-          'UPDATE local_rate_chart_versions SET active = 0 WHERE dairy_id = ? AND milk_type = ?',
-          [this.context.dairyId, milkType],
-        );
-      }
+      // Each call receives a complete tenant snapshot, so removed/archived charts
+      // must stop pricing new offline collections even when no replacement exists.
+      this.driver.run('UPDATE local_rate_chart_versions SET active = 0 WHERE dairy_id = ?', [this.context.dairyId]);
       const insert = `INSERT INTO local_rate_chart_versions (
         id, dairy_id, rate_chart_id, chart_name, version, basis, milk_type,
         effective_from, effective_until, active, entries_json, sync_status
@@ -308,6 +304,41 @@ export class LocalDairyStore implements OutboxStore {
         ]);
       }
     });
+  }
+
+  listRateChartVersions(limit = 500): readonly RateChartVersionSnapshot[] {
+    const rows = this.driver.all<{
+      id: string;
+      dairy_id: string;
+      rate_chart_id: string;
+      chart_name: string;
+      version: number;
+      basis: RateBasis;
+      milk_type: string;
+      effective_from: string;
+      effective_until: string | null;
+      active: number;
+      entries_json: string;
+    }>(
+      `SELECT id, dairy_id, rate_chart_id, chart_name, version, basis, milk_type,
+        effective_from, effective_until, active, entries_json
+       FROM local_rate_chart_versions WHERE dairy_id = ?
+       ORDER BY milk_type, chart_name, effective_from DESC, version DESC LIMIT ?`,
+      [this.context.dairyId, Math.min(Math.max(limit, 1), 2000)],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      dairyId: row.dairy_id,
+      chartId: row.rate_chart_id,
+      chartName: row.chart_name,
+      version: row.version,
+      basis: row.basis,
+      milkType: row.milk_type,
+      effectiveFrom: row.effective_from,
+      effectiveUntil: row.effective_until,
+      active: Boolean(row.active),
+      entries: JSON.parse(row.entries_json) as RateChartEntry[],
+    }));
   }
 
   upsertLoans(loans: readonly LoanSnapshot[]): void {
