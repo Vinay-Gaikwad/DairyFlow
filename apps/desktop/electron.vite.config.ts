@@ -1,7 +1,7 @@
 import { resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
+import { defineConfig } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import { loadEnv } from 'vite';
 
@@ -13,18 +13,31 @@ if (typeof electronExecutable === 'string') process.env.ELECTRON_EXEC_PATH ??= e
 
 const appDir = fileURLToPath(new URL('.', import.meta.url));
 const repoRoot = resolve(appDir, '../..');
+const workspaceDependencies = [
+  '@dairyflow/auth',
+  '@dairyflow/database',
+  '@dairyflow/domain',
+  '@dairyflow/printing',
+  '@dairyflow/shared',
+  '@dairyflow/sync-engine',
+  '@dairyflow/types',
+  '@dairyflow/utils',
+  '@dairyflow/validation',
+];
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, repoRoot, 'VITE_');
   return {
     main: {
-      plugins: [externalizeDepsPlugin()],
+      build: {
+        externalizeDeps: { exclude: workspaceDependencies },
+      },
       define: {
         'process.env.VITE_SUPABASE_URL': JSON.stringify(env.VITE_SUPABASE_URL ?? ''),
         'process.env.VITE_CLOUDFLARE_API_BASE_URL': JSON.stringify(env.VITE_CLOUDFLARE_API_BASE_URL ?? ''),
       },
     },
-    preload: { plugins: [externalizeDepsPlugin()] },
+    preload: {},
     renderer: { root: resolve(appDir, 'src/renderer'), envDir: repoRoot, plugins: [react()] },
   };
 });
