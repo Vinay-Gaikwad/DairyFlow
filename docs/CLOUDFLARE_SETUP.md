@@ -1,9 +1,17 @@
 # Cloudflare setup
 
-The Worker is intentionally narrow: it validates and rate-limits dairy-code lookups, then calls the Supabase lookup RPC with a publishable key. It does not proxy financial queries, hold a service-role key, or duplicate Supabase CRUD.
+DairyFlow uses one deployed Worker, `dairyflow-api`, with the selected Supabase project as its backend. The Worker is intentionally narrow: it validates and rate-limits public dairy-code lookups, then calls the Supabase lookup RPC with a publishable key. It does not proxy financial queries, hold a service-role key, or duplicate Supabase CRUD.
 
-1. Install the repository dependencies and run the Worker locally with Wrangler.
-2. Configure `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and allowed app origins as Worker environment/secrets. The anon key is publishable; a service-role key is never needed here.
-3. Configure the `DAIRY_CODE_LIMITER` binding and deploy to a development Worker first.
-4. Set `VITE_CLOUDFLARE_API_BASE_URL` / `EXPO_PUBLIC_CLOUDFLARE_API_BASE_URL` to the deployed Worker URL.
-5. Configure production secrets and origins separately. Do not run `wrangler deploy` from CI until a production environment and approval gate are explicitly configured.
+## Current deployment
+
+- Worker URL: `https://dairyflow-api.vinayvikasgaikwad.workers.dev`
+- Supabase project: `crdgcxiwnibetnhmxcff`
+- Rate-limit binding: `DAIRY_CODE_LIMITER`
+
+The Worker has the Supabase URL and publishable key configured as secrets. Its allowed origin is `null` for the packaged Electron `file://` renderer; Android requests do not normally send an Origin header. The endpoint was checked for both the Electron preflight and dairy-code lookup.
+
+## Updating this Worker
+
+Keep `cloudflare/worker/.env.production` local and out of Git. To supply secrets interactively, use `wrangler secret put SUPABASE_URL` and `wrangler secret put SUPABASE_ANON_KEY` from `cloudflare/worker`; secret changes deploy immediately. Then run `pnpm --filter @dairyflow/cloudflare-worker deploy` to deploy this same Worker. Do not add a Wrangler environment or second Worker for this project.
+
+Set `VITE_CLOUDFLARE_API_BASE_URL` and `EXPO_PUBLIC_CLOUDFLARE_API_BASE_URL` in the ignored desktop/mobile app environment files to the Worker URL above. The publishable key can be used by the Worker; a secret/service-role key is never needed.

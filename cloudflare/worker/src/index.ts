@@ -24,7 +24,7 @@ function response(body: unknown, status: number, origin: string | null, allowed:
     headers.set('access-control-allow-origin', origin);
     headers.set('vary', 'Origin');
   }
-  return new Response(JSON.stringify(body), { status, headers });
+  return new Response(body === null ? null : JSON.stringify(body), { status, headers });
 }
 
 function isDairyLookup(value: unknown): value is DairyLookup {

@@ -1,10 +1,23 @@
 # Supabase setup
 
-1. Create a Supabase development project and keep production separate.
-2. Copy the project URL and publishable/anon key to local `.env` values. Never put a service-role key into desktop/mobile configuration.
-3. Link the Supabase CLI to the development project and apply `supabase/migrations` after reviewing the SQL: `supabase login`, `supabase link --project-ref <development-project-ref>`, then `supabase db push`. Run `supabase db lint --linked` where supported by the installed CLI, then exercise the RPCs with owner, manager, operator, and separate-tenant test accounts. The lookup and sync functions use no service-role access from clients.
-4. Provision the first dairy and `OWNER` membership through a trusted, audited administrative path (Dashboard/SQL under an authorized administrator). Do not expose owner creation to unauthenticated signup. The user must sign in with Supabase phone OTP and then match the active membership for the selected dairy.
-5. Configure SMS provider settings, delivery template, quotas, and phone-number policy in Supabase Auth. Test only with provider-approved development numbers before production.
-6. Configure Supabase backups, point-in-time recovery as available on the selected plan, alerts, and separate staging/production credentials.
+DairyFlow uses the one Supabase project selected by the dairy owner as its final backend. Do not create or link a second project for this setup. The repository's `supabase/config.toml` is only the Supabase CLI's local tooling configuration; it does not create another hosted project.
 
-The initial migration grants the unauthenticated dairy lookup function only the public dairy ID/name response. The Cloudflare Worker adds per-IP throttling. Dairy code is a tenant selector, never proof of authorization; all private access still requires OTP authentication plus RLS membership.
+## Current project
+
+- Project URL: `https://crdgcxiwnibetnhmxcff.supabase.co`
+- Project ref: `crdgcxiwnibetnhmxcff`
+- Dairy: Vinay Dudh Dairy (विनय दूध डेअरी), code `9011`
+
+The migrations have been applied to this linked project and `supabase db lint --linked` reported no schema errors. To apply a future migration to this same backend, run `npx supabase db push` from the repository root after reviewing the migration. Check the linked project ref before any schema change.
+
+## Client configuration
+
+Copy `.env.example` to the local environment files used by the apps and fill in the same project's URL, its publishable key (`sb_publishable_...`), and the deployed Cloudflare Worker URL. Real `.env` files are ignored by Git. Never put a Supabase secret/service-role key in either app or the Worker.
+
+The Supabase publishable key may appear in the client bundle; authorization comes from the signed-in user and Postgres RLS. The dairy code only selects a tenant and is not proof of authorization.
+
+## Sign-in status
+
+Phone OTP delivery was intentionally deferred. Until an SMS provider is configured and OTP is enabled in this same Supabase project's Auth settings, phone login and first-owner access cannot be completed. After that is configured, authenticate the owner by OTP and add the `OWNER` membership through the authorized setup flow. Do not create an unauthenticated owner signup or bypass OTP by inserting an Auth user directly.
+
+The public dairy lookup RPC returns only the active dairy's public ID and name. The Cloudflare Worker rate-limits this lookup. Private customer and financial data remain protected by authenticated membership checks and RLS.
