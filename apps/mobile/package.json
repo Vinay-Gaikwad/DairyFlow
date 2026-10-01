@@ -13,6 +13,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@babel/runtime": "7.29.7",
     "@dairyflow/auth": "workspace:*",
     "@dairyflow/database": "workspace:*",
     "@dairyflow/domain": "workspace:*",

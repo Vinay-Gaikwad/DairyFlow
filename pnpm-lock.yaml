@@ -120,6 +120,9 @@ importers:
 
   apps/mobile:
     dependencies:
+      '@babel/runtime':
+        specifier: 7.29.7
+        version: 7.29.7
       '@dairyflow/auth':
         specifier: workspace:*
         version: link:../../packages/auth

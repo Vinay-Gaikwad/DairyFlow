@@ -1,6 +1,6 @@
 const path = require('node:path');
 
-const appRoot = path.resolve(__dirname, '..');
+const appRoot = path.resolve(process.env.DAIRYFLOW_MOBILE_APP_ROOT || path.resolve(__dirname, '..'));
 const workspaceRoot = path.resolve(appRoot, '../..');
 const args = process.argv.slice(2);
 const pathFlags = [
