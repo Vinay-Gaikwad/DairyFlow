@@ -1,3 +1,4 @@
+// Use the consuming app's React dispatcher for shared Zustand hooks.
 import { create } from 'zustand';
 import type { UserRole, UUID } from '@dairyflow/types';
 

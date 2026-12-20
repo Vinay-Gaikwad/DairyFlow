@@ -1,0 +1,1727 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' data:; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" data-gayatri-brand-icon>
+    <title>Gayatri Dudh Sankalen</title>
+    <!-- GAYATRI_STYLES -->
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        @media (min-width: 1024px) {
+            .dairy-primary-nav { overflow: visible !important; }
+            .dairy-primary-nav #desktop-menu-trigger { display: inline-flex; }
+            .dairy-primary-nav #primary-menu-panel {
+                position: absolute;
+                z-index: 60;
+                top: 100%;
+                left: max(0px, calc((100vw - 80rem) / 2));
+                right: max(0px, calc((100vw - 80rem) / 2));
+                display: none;
+                flex-wrap: wrap;
+                gap: 4px;
+                min-width: 0;
+                padding: 8px;
+                border-radius: 0 0 12px 12px;
+                background: #008891;
+                box-shadow: 0 12px 22px rgba(15, 23, 42, .22);
+            }
+            .dairy-primary-nav[data-open="true"] #primary-menu-panel { display: flex; }
+        }
+        @media (max-width: 1023px) {
+            .dairy-header-primary-row,
+            .dairy-header-secondary-row { display: contents; }
+            .dairy-primary-nav { overflow: visible !important; }
+            .dairy-primary-nav #desktop-menu-trigger { display: inline-flex !important; }
+            .dairy-primary-nav #primary-menu-panel {
+                display: none !important;
+                position: static;
+                flex-direction: column;
+                gap: 4px;
+                min-width: 0;
+                padding: 4px 0;
+            }
+            .dairy-primary-nav[data-open="true"] #primary-menu-panel { display: flex !important; }
+            .dairy-primary-nav #primary-menu-panel > .tab-btn {
+                width: 100%;
+                justify-content: flex-start;
+                margin-left: 0 !important;
+                margin-inline-start: 0 !important;
+            }
+        }
+        @media (max-width: 640px) {
+            .dairy-header-inner {
+                flex-direction: column;
+                align-items: stretch;
+                justify-content: flex-start;
+                gap: 10px;
+                padding-top: 10px;
+                padding-bottom: 10px;
+            }
+            .dairy-header-brand {
+                width: 100%;
+                min-width: 0;
+                gap: 10px;
+            }
+            .dairy-header-brand .dairy-brand-logo {
+                width: 52px;
+                height: 52px;
+                flex: 0 0 52px;
+            }
+            .dairy-header-brand #app-title {
+                font-size: 1.1rem;
+                line-height: 1.25;
+                overflow-wrap: anywhere;
+            }
+            .dairy-header-brand #app-subtitle {
+                margin-top: 3px;
+                line-height: 1.3;
+            }
+            .dairy-header-controls {
+                width: 100%;
+                flex: none;
+                justify-content: flex-start;
+                gap: 8px;
+            }
+            .dairy-header-controls > div { max-width: 100%; flex-wrap: wrap; }
+            .dairy-header-controls #header-shift-select { max-width: 58vw; }
+            .dairy-header-controls #financial-year-select { max-width: 48vw; }
+        }
+        body.desktop-shell .dairy-header-controls {
+            display: flex !important;
+            flex: 1 1 auto;
+            flex-direction: column;
+            align-items: stretch;
+            justify-content: center;
+            gap: 8px;
+            min-width: 0;
+        }
+        body.desktop-shell .dairy-header-primary-row,
+        body.desktop-shell .dairy-header-secondary-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px 16px;
+            min-width: 0;
+        }
+        body.desktop-shell #desktop-header-menu-trigger { display: inline-flex !important; }
+        body.desktop-shell .dairy-primary-nav {
+            position: fixed !important;
+            left: 0;
+            width: 100%;
+            height: 0;
+            overflow: visible !important;
+            pointer-events: none;
+            background: transparent !important;
+            box-shadow: none !important;
+        }
+        body.desktop-shell .dairy-primary-nav > div { height: 0; padding: 0; }
+        body.desktop-shell .dairy-primary-nav #desktop-menu-trigger { display: none !important; }
+        body.desktop-shell .dairy-primary-nav #primary-menu-panel {
+            position: absolute;
+            z-index: 60;
+            top: 0;
+            left: max(0px, calc((100vw - 80rem) / 2));
+            right: max(0px, calc((100vw - 80rem) / 2));
+            display: none;
+            flex-wrap: wrap;
+            gap: 4px;
+            min-width: 0;
+            padding: 8px;
+            border-radius: 0 0 12px 12px;
+            background: #008891;
+            box-shadow: 0 12px 22px rgba(15, 23, 42, .22);
+            pointer-events: auto;
+        }
+        body.desktop-shell .dairy-primary-nav[data-open="true"] #primary-menu-panel { display: flex !important; }
+        @page overallDairyLandscape {
+            size: A4 landscape;
+            margin: 6mm;
+        }
+        
+        /* Thermal Receipt & A4 Printing Styles */
+        @media print {
+            @page { size: auto; margin: 0; }
+            @page dairyA4 { size: A4 portrait; margin: 3mm; }
+            @page receiptPage { size: 79mm 150mm; margin: 0; }
+            body {
+                background: #fff !important;
+                color: #000 !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+            body.print-receipt {
+                page: receiptPage;
+                display: block !important;
+                width: 79mm !important;
+                min-height: 0 !important;
+                height: auto !important;
+            }
+            body.print-receipt > :not(#receipt-print-area) { display: none !important; }
+            body * { visibility: hidden !important; }
+            
+            /* Print mode switching class */
+            body.print-receipt #receipt-print-area, 
+            body.print-receipt #receipt-print-area * { 
+                visibility: visible !important; 
+            }
+            body.print-receipt #receipt-print-area {
+                position: static !important;
+                width: 79mm !important;
+                max-width: 79mm !important;
+                min-height: 0 !important;
+                box-sizing: border-box !important;
+                padding: 3mm 3mm 10mm !important;
+                margin: 0 !important;
+                font-size: 10px !important;
+                line-height: 1.3 !important;
+                color: #000 !important;
+                background: #fff !important;
+                display: block !important;
+                overflow-wrap: anywhere !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            body.print-receipt #receipt-print-area table { width: 100% !important; table-layout: fixed !important; border-collapse: collapse !important; }
+            body.print-receipt #receipt-print-area td { padding: 1px 0 !important; vertical-align: top !important; overflow-wrap: anywhere !important; }
+            body.print-receipt #receipt-print-area td:first-child { width: 62%; }
+            body.print-receipt #receipt-print-area td:last-child { text-align: right; }
+
+            body.print-a4 #a4-print-container, 
+            body.print-a4 #a4-print-container * { 
+                visibility: visible !important; 
+            }
+            body.print-a4 #a4-print-container {
+                page: dairyA4;
+                position: absolute !important;
+                left: 0 !important;
+                top: 0 !important;
+                width: 100% !important;
+                background: #fff !important;
+                padding: 0 !important;
+                margin: 0 !important;
+                display: block !important;
+            }
+            body.print-landscape-report #a4-print-container.overall-dairy-report {
+                page: overallDairyLandscape;
+                width: 100% !important;
+                box-sizing: border-box !important;
+            }
+            body.print-landscape-report > *:not(#a4-print-container) {
+                display: none !important;
+            }
+            body.print-landscape-report .overall-report-sheet {
+                width: 100% !important;
+                break-inside: avoid !important;
+                page-break-inside: avoid !important;
+            }
+            .no-print { display: none !important; }
+            .page-break { page-break-after: always; break-after: page; }
+            
+            /* Strict 2-bill per A4 page container layout */
+            .a4-page-grid {
+                height: 284mm;
+                max-height: 284mm;
+                box-sizing: border-box;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+                page-break-after: always;
+                break-after: page;
+                padding: 1mm 0;
+            }
+            
+            .farmer-bill-box {
+                height: 140mm;
+                max-height: 140mm;
+                box-sizing: border-box;
+                overflow: hidden;
+                border: 1.5px solid #1a5f7a;
+                border-radius: 6px;
+                padding: 8px 10px;
+                background: #ffffff;
+                display: flex;
+                flex-direction: column;
+                justify-content: space-between;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800 flex flex-col min-h-screen">
+
+    <div id="app-startup" class="fixed inset-0 z-[120] flex items-center justify-center bg-gradient-to-br from-[#123f56] via-[#1a5f7a] to-[#008891] p-4">
+        <div class="text-center text-white">
+            <img data-gayatri-brand-logo alt="Gayatri Dudh Sankalen" class="mx-auto mb-4 h-20 w-20 rounded-2xl bg-white p-1 object-contain shadow-xl">
+            <h1 class="text-2xl font-black">गायत्री दूध संकलन</h1>
+            <p class="mt-2 text-sm text-teal-100">जतन केलेले लॉगिन तपासत आहे…</p>
+            <div class="mx-auto mt-5 h-1.5 w-40 overflow-hidden rounded-full bg-white/25"><div class="h-full w-1/2 animate-pulse rounded-full bg-white"></div></div>
+        </div>
+    </div>
+
+    <div id="login-gate" class="hidden fixed inset-0 z-[100] bg-gradient-to-br from-[#123f56] via-[#1a5f7a] to-[#008891] flex items-center justify-center p-4">
+        <form id="login-form" data-onsubmit="signInDairyUser(event)" class="w-full max-w-md rounded-2xl bg-white p-7 shadow-2xl space-y-5">
+            <div class="text-center">
+                <img data-gayatri-brand-logo alt="Gayatri Dudh Sankalen" class="mx-auto mb-3 h-16 w-16 rounded-xl bg-white p-1 object-contain shadow-sm">
+                <h1 class="text-2xl font-black text-[#1a5f7a]">गायत्री दूध संकलन</h1>
+                <p class="mt-1 text-sm text-gray-500">सुरक्षित प्रवेश | Secure sign in</p>
+            </div>
+            <div>
+                <label for="login-id" class="mb-1 block text-sm font-bold text-gray-700">वापरकर्ता ID</label>
+                <input id="login-id" required autocomplete="username" class="w-full rounded-lg border border-gray-300 p-3" placeholder="Admin / User ID">
+            </div>
+            <div>
+                <label for="login-password" class="mb-1 block text-sm font-bold text-gray-700">पासवर्ड</label>
+                <input id="login-password" type="password" required autocomplete="current-password" class="w-full rounded-lg border border-gray-300 p-3" placeholder="Password">
+            </div>
+            <p id="login-error" class="hidden rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-700"></p>
+            <button id="login-submit" type="submit" class="w-full rounded-lg bg-[#1a5f7a] p-3 font-bold text-white shadow hover:bg-teal-800"><i class="fa-solid fa-right-to-bracket mr-2"></i>प्रवेश करा</button>
+            <p class="text-center text-xs text-gray-500">प्रवेशासाठी इंटरनेट कनेक्शन आवश्यक आहे.</p>
+        </form>
+    </div>
+
+    <div id="session-recovery" class="hidden fixed inset-0 z-[105] bg-gradient-to-br from-[#123f56] via-[#1a5f7a] to-[#008891] flex items-center justify-center p-4">
+        <div class="w-full max-w-md space-y-4 rounded-2xl bg-white p-7 text-center shadow-2xl">
+                <img data-gayatri-brand-logo alt="Gayatri Dudh Sankalen" class="mx-auto h-16 w-16 rounded-xl bg-white p-1 object-contain shadow-sm">
+            <h2 class="text-2xl font-black text-[#1a5f7a]">जतन केलेले लॉगिन</h2>
+            <p id="session-recovery-message" class="text-sm leading-6 text-gray-600">तुमचे लॉगिन या डिव्हाइसवर जतन आहे. इंटरनेट जोडून पुन्हा प्रयत्न करा.</p>
+            <button id="session-retry-button" data-onclick="restoreDairySession()" class="w-full rounded-lg bg-[#1a5f7a] p-3 font-bold text-white"><i class="fa-solid fa-rotate mr-2"></i>पुन्हा प्रयत्न करा</button>
+            <button data-onclick="signOutDairyUser()" class="w-full rounded-lg border border-gray-300 p-3 font-bold text-gray-700"><i class="fa-solid fa-right-from-bracket mr-2"></i>लॉग आउट</button>
+        </div>
+    </div>
+
+    <div id="financial-year-required" class="hidden fixed inset-0 z-[110] bg-gradient-to-br from-[#123f56] via-[#1a5f7a] to-[#008891] flex items-center justify-center p-4">
+        <form id="required-financial-year-form" data-onsubmit="createInitialFinancialYear(event)" class="w-full max-w-lg space-y-4 rounded-2xl bg-white p-7 shadow-2xl">
+            <div class="text-center"><i class="fa-solid fa-calendar-plus text-4xl text-teal-700"></i><h2 class="mt-3 text-2xl font-black text-[#1a5f7a]">आर्थिक वर्ष तयार करा</h2><p class="mt-1 text-sm text-gray-600">काम सुरू करण्यापूर्वी आर्थिक वर्षाची तारीख निवडा.</p></div>
+            <label class="block text-sm font-bold">आर्थिक वर्षाचे नाव<input id="required-year-label" required placeholder="उदा. 2026–27" class="mt-1 w-full rounded-lg border p-3"></label>
+            <div class="grid grid-cols-2 gap-3"><label class="text-sm font-bold">सुरू तारीख<input id="required-year-start" type="date" required class="mt-1 w-full rounded-lg border p-3"></label><label class="text-sm font-bold">शेवट तारीख<input id="required-year-end" type="date" required class="mt-1 w-full rounded-lg border p-3"></label></div>
+            <p id="required-year-error" class="hidden rounded-lg bg-red-50 p-3 text-sm font-semibold text-red-700"></p>
+            <button class="w-full rounded-lg bg-[#1a5f7a] p-3 font-bold text-white"><i class="fa-solid fa-check mr-2"></i>वर्ष तयार करून सुरू करा</button>
+        </form>
+    </div>
+
+    <!-- HEADER SECTION -->
+    <header class="bg-[#1a5f7a] text-white shadow-lg sticky top-0 z-50 no-print">
+        <div class="dairy-header-inner max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3 lg:flex-nowrap">
+            <!-- Brand Title & Subtitle -->
+            <div class="dairy-header-brand flex items-center space-x-3">
+                <img data-gayatri-brand-logo alt="Gayatri Dudh Sankalen" class="dairy-brand-logo h-14 w-14 rounded-xl bg-white p-1 object-contain shadow">
+                <div>
+                    <h1 class="text-xl md:text-2xl font-bold tracking-wide" id="app-title" data-key="app_title">गायत्री दूध संकलन</h1>
+                    <p class="text-xs text-teal-100" id="app-subtitle">विश्वसनीय व पारदर्शक दुग्ध संकलन व्यवस्थापन प्रणाली</p>
+                    <p id="cloud-sync-status" class="hidden text-xs text-teal-100" role="status" aria-live="polite"></p>
+                </div>
+            </div>
+
+            <!-- Shift Badge, Date & Language Switcher -->
+            <div class="dairy-header-controls flex flex-wrap items-center gap-x-4 gap-y-2 lg:flex-1 lg:justify-end">
+                <div class="dairy-header-primary-row">
+                    <!-- Shift Switcher Dropdown -->
+                    <div class="flex items-center bg-[#008891] rounded-full px-3 py-1 text-sm font-medium shadow-inner">
+                        <i class="fa-solid fa-clock mr-2 text-yellow-300"></i>
+                        <span id="shift-label" class="mr-2">सत्र:</span>
+                        <select id="header-shift-select" data-onchange="changeShift(this.value)" class="bg-white text-gray-800 rounded-full text-xs font-semibold px-2 py-0.5 focus:outline-none cursor-pointer">
+                            <option value="सकाळ">सकाळ (Morning)</option>
+                            <option value="संध्याकाळ">संध्याकाळ (Evening)</option>
+                        </select>
+                    </div>
+
+                    <div id="financial-year-control" class="admin-only hidden flex items-center gap-2 rounded-full bg-teal-900/50 px-3 py-1.5 text-xs">
+                        <i class="fa-regular fa-calendar-check text-yellow-300"></i><span>आर्थिक वर्ष</span>
+                        <select id="financial-year-select" data-onchange="switchFinancialYear(this.value)" class="rounded-full bg-white px-2 py-1 font-bold text-gray-800"></select>
+                    </div>
+
+                    <!-- Live Date & Clock Display -->
+                    <div class="hidden sm:flex items-center text-xs bg-teal-900/50 px-3 py-1.5 rounded-lg border border-teal-500/30 font-medium">
+                        <i class="fa-regular fa-calendar-alt mr-1.5 text-teal-200"></i>
+                        <span id="current-date-text">--/--/----</span>
+                        <span class="mx-1.5">|</span>
+                        <i class="fa-regular fa-clock mr-1 text-yellow-300"></i>
+                        <span id="current-time-text">00:00:00 AM</span>
+                    </div>
+                </div>
+
+                <div class="dairy-header-secondary-row">
+                    <button type="button" id="desktop-header-menu-trigger" aria-controls="primary-menu-panel" aria-expanded="false" aria-label="मेनू दाखवा किंवा लपवा" class="hidden rounded-md px-3 py-1.5 text-sm font-semibold hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-white">
+                        <i class="fa-solid fa-bars mr-2" aria-hidden="true"></i><span>मेनू</span>
+                    </button>
+                    <!-- Language Selection Radio Buttons -->
+                    <div class="bg-teal-900/60 px-3 py-1 rounded-lg flex items-center space-x-3 text-xs border border-teal-400/30">
+                        <span class="font-semibold text-teal-200" id="lang-label"><i class="fa-solid fa-globe mr-1"></i>भाषा:</span>
+                        <label class="inline-flex items-center cursor-pointer">
+                            <input type="radio" name="languageRadio" value="mr" checked data-onchange="setLanguage('mr')" class="form-radio text-teal-400 focus:ring-0">
+                            <span class="ml-1 font-medium">मराठी</span>
+                        </label>
+                        <label class="inline-flex items-center cursor-pointer">
+                            <input type="radio" name="languageRadio" value="en" data-onchange="setLanguage('en')" class="form-radio text-teal-400 focus:ring-0">
+                            <span class="ml-1 font-medium">English</span>
+                        </label>
+                    </div>
+                    <button data-onclick="signOutDairyUser()" class="rounded-lg border border-white/30 bg-white/10 px-3 py-2 text-xs font-bold hover:bg-white/20"><i class="fa-solid fa-arrow-right-from-bracket mr-1"></i>बाहेर पडा</button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- NAVIGATION TABS -->
+    <nav id="primary-nav" aria-label="मुख्य मेनू" data-open="false" class="dairy-primary-nav bg-[#008891] text-white shadow-md sticky z-40 overflow-x-auto scrollbar-thin no-print">
+        <div class="max-w-7xl mx-auto px-2 py-1">
+            <button type="button" id="desktop-menu-trigger" aria-controls="primary-menu-panel" aria-expanded="false" aria-label="मेनू दाखवा किंवा लपवा" class="hidden rounded-md px-3 py-1.5 text-sm font-semibold hover:bg-teal-700 focus:outline-none focus:ring-2 focus:ring-white">
+                <i class="fa-solid fa-bars mr-2" aria-hidden="true"></i><span>मेनू</span>
+            </button>
+            <div id="primary-menu-panel" aria-hidden="true" class="flex space-x-1 min-w-max">
+            <button data-onclick="switchTab('milk-collection')" id="tab-btn-milk-collection" class="tab-btn active px-3 py-2 rounded-md font-medium text-sm flex items-center space-x-1.5 hover:bg-teal-700 transition">
+                <span>🥛</span> <span data-key="tab_collection">दूध संकलन</span>
+            </button>
+            <button data-onclick="switchTab('farmer-directory')" id="tab-btn-farmer-directory" class="tab-btn px-3 py-2 rounded-md font-medium text-sm flex items-center space-x-1.5 hover:bg-teal-700 transition">
+                <span>👥</span> <span data-key="tab_farmers">उत्पादक यादी</span>
+            </button>
+            <!-- MAIN NAVIGATION TAB: MILK SALE CUSTOMER -->
+            <button data-onclick="switchTab('sale-customers')" id="tab-btn-sale-customers" class="tab-btn px-3 py-2 rounded-md font-medium text-sm flex items-center space-x-1.5 hover:bg-teal-700 transition">
+                <span>🛒</span> <span data-key="tab_sale_customers">दूध विक्री ग्राहक</span>
+            </button>
+            <!-- NEW TAB: DAILY EXPENDITURE -->
+            <button data-onclick="switchTab('daily-expenditure')" id="tab-btn-daily-expenditure" class="tab-btn px-3 py-2 rounded-md font-medium text-sm flex items-center space-x-1.5 hover:bg-teal-700 transition">
+                <span>💸</span> <span>दैनिक खर्च (Daily Expenditure)</span>
+            </button>
+            <button data-onclick="switchTab('reports')" id="tab-btn-reports" class="tab-btn admin-only hidden px-3 py-2 rounded-md font-medium text-sm flex items-center space-x-1.5 hover:bg-teal-700 transition">
+                <span>📊</span> <span data-key="tab_reports">अहवाल</span>
+            </button>
+            <button data-onclick="switchTab('admin')" id="tab-btn-admin" class="tab-btn admin-only hidden px-3 py-2 rounded-md font-medium text-sm flex items-center space-x-1.5 hover:bg-teal-700 transition">
+                <span>⚙️</span> <span data-key="tab_admin">प्रशासक नियंत्रण (Admin)</span>
+            </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- MAIN CONTAINER -->
+    <main class="max-w-7xl mx-auto px-4 py-6 flex-grow w-full">
+
+        <!-- ALERT / NOTIFICATION TOAST -->
+        <div id="toast-message" class="hidden mb-4 p-4 rounded-lg shadow-md border text-sm font-medium flex items-center justify-between transition-all duration-300 no-print">
+            <div class="flex items-center space-x-2">
+                <i id="toast-icon" class="fa-solid fa-circle-check text-lg"></i>
+                <span id="toast-text">संदेश</span>
+            </div>
+            <button data-onclick="hideToast()" class="text-gray-500 hover:text-gray-700"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+
+        <!-- TAB 1: MILK COLLECTION (दूध संकलन) -->
+        <section id="tab-content-milk-collection" class="tab-content space-y-6">
+            
+            <!-- UPPER SECTION: MILK ENTRY FORM (LEFT) & SHIFT MILK SALE (RIGHT WITH TWO TABS) -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Left 2 Cols: Main Collection Entry Form & Table -->
+                <div class="lg:col-span-2 space-y-6">
+                    
+                    <!-- Entry Form Card -->
+                    <div class="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden">
+                        <div class="bg-gray-50 border-b border-gray-200 px-5 py-3 flex justify-between items-center">
+                            <h2 class="font-bold text-[#1a5f7a] text-lg flex items-center">
+                                <i class="fa-solid fa-pen-to-square mr-2"></i>
+                                <span data-key="coll_form_title">नवीन दूध नोंदणी (Milk Entry)</span>
+                            </h2>
+                            <span class="text-xs bg-teal-100 text-teal-800 px-3 py-1 rounded-full font-bold" id="entry-shift-badge">सकाळ सत्र</span>
+                        </div>
+
+                        <form id="milk-collection-form" data-onsubmit="saveMilkCollection(event)" class="p-5 space-y-4">
+                            
+                            <div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-end">
+                                <div class="sm:col-span-3">
+                                    <label class="block text-xs font-semibold text-gray-700 mb-1" data-key="lbl_farmer_code">उत्पादक कोड</label>
+                                    <input type="number" id="form-farmer-code" required data-oninput="lookupFarmerByCode()" placeholder="उदा. 101" class="w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm font-bold text-gray-900 focus:ring-[#008891] focus:border-[#008891]">
+                                </div>
+
+                                <div class="sm:col-span-5">
+                                    <label class="block text-xs font-semibold text-gray-700 mb-1" data-key="lbl_farmer_name">उत्पादक नाव (Farmer Name)</label>
+                                    <input type="text" id="form-farmer-name" readonly placeholder="कोड टाकल्यावर नाव आपोआप येईल" class="w-full bg-gray-100 border-gray-300 rounded-md shadow-sm border p-2 text-sm font-semibold text-gray-700">
+                                </div>
+
+                                <div class="sm:col-span-4 bg-teal-50/80 p-2 rounded-lg border border-teal-200">
+                                    <label class="block text-xs font-semibold text-teal-900 mb-1.5" data-key="lbl_milk_type">दूध प्रकार (Milk Type)</label>
+                                    <div class="flex space-x-2">
+                                        <button type="button" id="btn-milk-buff" data-onclick="selectMilkType('म्हैस')" class="flex-1 py-2 px-2.5 rounded-md text-xs font-bold transition shadow-sm bg-[#008891] text-white border border-[#008891] flex items-center justify-center space-x-1.5">
+                                            <span class="text-sm">🐃</span> <span>म्हैस</span>
+                                        </button>
+                                        <button type="button" id="btn-milk-cow" data-onclick="selectMilkType('गाय')" class="flex-1 py-2 px-2.5 rounded-md text-xs font-bold transition shadow-sm bg-white text-gray-700 border border-gray-300 hover:bg-gray-50 flex items-center justify-center space-x-1.5">
+                                            <span class="text-sm">🐄</span> <span>गाय</span>
+                                        </button>
+                                    </div>
+                                    <input type="hidden" id="form-milk-type" value="म्हैस">
+                                </div>
+                            </div>
+
+                            <!-- Keep the collection measurements and totals aligned in one row on wider screens. -->
+                            <div class="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end">
+                                <div>
+                                    <label class="block whitespace-nowrap text-[11px] font-semibold text-gray-700 mb-1" data-key="lbl_liter">प्रमाण - लिटर (Liters)</label>
+                                    <input type="number" step="0.1" id="form-liters" required data-oninput="calculateMilkRate()" placeholder="0.0" class="w-full border-gray-300 rounded-md shadow-sm border p-2 text-sm font-bold text-[#1a5f7a] focus:ring-[#008891]">
+                                </div>
+                                <div>
+                                    <label class="block whitespace-nowrap text-[11px] font-semibold text-gray-700 mb-1" data-key="lbl_fat">फॅट (FAT %)</label>
+                                    <input type="number" step="0.1" id="form-fat" required data-oninput="calculateMilkRate()" placeholder="6.5" class="w-full border-gray-300 rounded-md border p-2 text-sm font-bold focus:ring-[#008891]">
+                                </div>
+                                <div>
+                                    <label class="block whitespace-nowrap text-[11px] font-semibold text-gray-700 mb-1" data-key="lbl_snf">एस.एन.एफ (SNF %)</label>
+                                    <input type="number" step="0.1" id="form-snf" required data-oninput="calculateMilkRate()" placeholder="9.0" class="w-full border-gray-300 rounded-md border p-2 text-sm font-bold focus:ring-[#008891]">
+                                </div>
+                                <div class="bg-gray-50 p-2 rounded-lg border border-gray-200">
+                                    <label class="block text-xs font-medium text-gray-500 mb-0.5" data-key="lbl_rate_per_liter">दर (Rate ₹/L)</label>
+                                    <div class="text-base font-bold text-teal-700" id="form-rate-display">₹ 0.00</div>
+                                </div>
+                                <!-- Distinctive Gross Amount Box -->
+                                <div class="bg-amber-50 p-2 rounded-lg border border-amber-300 shadow-sm">
+                                    <label class="block text-xs font-medium text-amber-800 mb-0.5" data-key="lbl_gross_amount">एकूण रक्कम (Gross ₹)</label>
+                                    <div class="text-base font-extrabold text-amber-900" id="form-gross-display">₹ 0.00</div>
+                                </div>
+                            </div>
+
+                            <!-- Single Row Layout with Sky Blue Background for Save & Print Section -->
+                            <div class="bg-sky-50 border border-sky-200 rounded-xl p-3.5 shadow-inner">
+                                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-sky-900 mb-1" data-key="lbl_savings_ded">बचत कपात (Savings ₹)</label>
+                                        <input type="number" step="1" id="form-savings-ded" value="0" data-oninput="calculateMilkRate()" class="w-full bg-white border-sky-300 rounded-md border p-2 text-sm focus:ring-[#008891]">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-sky-900 mb-1" data-key="lbl_loan_ded">कर्ज / अ‍ॅडव्हान्स कपात (Loan ₹)</label>
+                                        <input type="number" step="1" id="form-loan-ded" value="0" data-oninput="calculateMilkRate()" class="w-full bg-white border-sky-300 rounded-md border p-2 text-sm focus:ring-[#008891]">
+                                    </div>
+                                    <div class="bg-green-100/90 p-2 rounded-lg border border-green-300">
+                                        <span class="block text-[11px] font-bold text-green-900 uppercase" data-key="lbl_net_payable">निव्वळ देय (Net)</span>
+                                        <span class="text-lg font-extrabold text-green-700" id="form-net-display">₹ 0.00</span>
+                                    </div>
+                                    <div>
+                                        <button type="submit" id="btn-save-submit" class="w-full bg-[#1a5f7a] hover:bg-teal-800 text-white font-bold py-2.5 px-3 rounded-lg shadow-md transition flex items-center justify-center space-x-1.5 text-xs">
+                                            <i class="fa-solid fa-print"></i>
+                                            <span id="btn-save-text" data-key="btn_save_print">जतन करा व पावती छापा</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- TODAY'S COLLECTION ENTRIES -->
+                    <div class="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden">
+                        <div class="px-5 py-3 bg-gray-50 border-b border-gray-200 flex justify-between items-center">
+                            <h3 class="font-bold text-[#1a5f7a]" data-key="hdr_recent_collection">आजचे संकलन (Today's Entries)</h3>
+                            <div class="text-xs text-gray-500 font-medium" id="collection-count-badge">एकूण: 0 संकलन</div>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead class="bg-gray-100 text-gray-600 text-xs uppercase font-semibold">
+                                    <tr>
+                                        <th class="p-3">कोड</th>
+                                        <th class="p-3">उत्पादक</th>
+                                        <th class="p-3">प्रकार</th>
+                                        <th class="p-3">लिटर</th>
+                                        <th class="p-3">F / SNF</th>
+                                        <th class="p-3">दर</th>
+                                        <th class="p-3 text-emerald-700">बचत (Saving ₹)</th>
+                                        <th class="p-3 text-red-600">कर्ज कपात (Ded ₹)</th>
+                                        <th class="p-3">निव्वळ रक्कम</th>
+                                        <th class="p-3 text-right">कृती (Actions)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="recent-collection-tbody" class="divide-y divide-gray-200 text-gray-700">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Right 1 Col: Quick Shift Milk Sale Section -->
+                <div class="space-y-6 flex flex-col h-full">
+                    <div class="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden flex flex-col flex-1 min-h-0">
+                        <div class="bg-[#1a5f7a] text-white px-5 py-3 border-b border-gray-200 flex justify-between items-center">
+                            <h3 class="font-bold text-md flex items-center">
+                                <i class="fa-solid fa-store mr-2 text-yellow-300"></i>
+                                <span>दूध विक्री (Quick Shift Sale)</span>
+                            </h3>
+                        </div>
+
+                        <div class="grid grid-cols-2 bg-gray-100 border-b border-gray-200 text-xs font-bold text-center">
+                            <button type="button" data-onclick="switchSaleSubTab('register')" id="sale-tab-btn-register" class="py-2.5 px-2 bg-white text-[#1a5f7a] border-b-2 border-[#1a5f7a] transition shadow-inner">
+                                📋 रजिस्टर विक्री ग्राहक <br><span class="text-[10px] font-normal text-gray-500">(Register Customer)</span>
+                            </button>
+                            <button type="button" data-onclick="switchSaleSubTab('walkin')" id="sale-tab-btn-walkin" class="py-2.5 px-2 text-gray-600 hover:bg-gray-200 transition">
+                                🚶 वॉक-इन ग्राहक <br><span class="text-[10px] font-normal text-gray-500">(Walk-in Customer)</span>
+                            </button>
+                        </div>
+
+                        <!-- REGISTER CUSTOMER QUICK SALE -->
+                        <div id="sale-subtab-register" class="sale-subtab-content p-4 space-y-3">
+                            <form id="reg-sale-form" data-onsubmit="event.preventDefault()" class="space-y-3">
+                                <div>
+                                    <label for="reg-sale-customer-search" class="block text-xs font-semibold text-gray-700 mb-1">ग्राहक शोधा आणि निवडा *</label>
+                                    <input id="reg-sale-customer-search" type="search" autocomplete="off" data-oninput="filterRegisterSaleCustomerOptions(this.value)" placeholder="नाव, कोड किंवा मोबाईलने शोधा" class="mb-2 w-full rounded-md border border-gray-300 p-2 text-sm focus:ring-[#008891]">
+                                    <select id="reg-sale-farmer-select" required aria-label="दूध विक्री ग्राहक निवडा" class="w-full border-gray-300 rounded-md border p-2 text-sm font-medium focus:ring-[#008891]">
+                                    </select>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-gray-700 mb-1">दूध प्रकार</label>
+                                        <select id="reg-sale-milk-type" data-onchange="selectRegisterSaleRate()" class="w-full border-gray-300 rounded-md border p-2 text-sm font-semibold">
+                                            <option value="म्हैस">म्हैस</option>
+                                            <option value="गाय">गाय</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-gray-700 mb-1">लिटर (Liters)</label>
+                                        <input type="number" step="0.1" id="reg-sale-liters" required data-oninput="calculateRegSaleTotal()" placeholder="0.0" class="w-full border-gray-300 rounded-md border p-2 text-sm font-bold">
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-gray-700 mb-1">दर ₹/L</label>
+                                        <input type="number" step="0.5" id="reg-sale-rate" required data-oninput="calculateRegSaleTotal()" placeholder="0.00" class="w-full border-gray-300 rounded-md border p-2 text-sm font-bold">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-gray-700 mb-1">एकूण रक्कम ₹</label>
+                                        <input type="number" id="reg-sale-total" readonly class="w-full bg-gray-100 border-gray-300 rounded-md border p-2 text-sm font-bold text-teal-800">
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2 pt-1">
+                                    <button type="button" data-onclick="saveRegisterCustomerSale('Cash')" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2 rounded-lg text-xs shadow transition flex items-center justify-center">
+                                        <i class="fa-solid fa-money-bill-wave mr-1"></i> रोख विक्री (Cash)
+                                    </button>
+                                    <button type="button" data-onclick="saveRegisterCustomerSale('Credit')" class="bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 rounded-lg text-xs shadow transition flex items-center justify-center">
+                                        <i class="fa-solid fa-credit-card mr-1"></i> उधारी विक्री (Credit)
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <!-- WALK-IN CUSTOMER QUICK SALE -->
+                        <div id="sale-subtab-walkin" class="sale-subtab-content p-4 space-y-3 hidden">
+                            <form id="walkin-sale-form" data-onsubmit="event.preventDefault()" class="space-y-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-gray-700 mb-1">ग्राहकाचे नाव (Customer Name)</label>
+                                    <input type="text" id="walkin-buyer-name" required placeholder="उदा. स्थानिक ग्राहक नाव" class="w-full border-gray-300 rounded-md border p-2 text-sm focus:ring-[#008891]">
+                                </div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-gray-700 mb-1">दूध प्रकार</label>
+                                        <select id="walkin-milk-type" data-onchange="selectWalkinSaleRate()" class="w-full border-gray-300 rounded-md border p-2 text-sm font-semibold">
+                                            <option value="म्हैस">म्हैस</option>
+                                            <option value="गाय">गाय</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-gray-700 mb-1">लिटर (Liters)</label>
+                                        <input type="number" step="0.1" id="walkin-liters" required data-oninput="calculateWalkinSaleTotal()" placeholder="0.0" class="w-full border-gray-300 rounded-md border p-2 text-sm font-bold">
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-gray-700 mb-1">दर ₹/L</label>
+                                        <input type="number" step="0.5" id="walkin-rate" required data-oninput="calculateWalkinSaleTotal()" placeholder="0.00" class="w-full border-gray-300 rounded-md border p-2 text-sm font-bold">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-gray-700 mb-1">एकूण रक्कम ₹</label>
+                                        <input type="number" id="walkin-total" readonly class="w-full bg-gray-100 border-gray-300 rounded-md border p-2 text-sm font-bold text-teal-800">
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2 pt-1">
+                                    <button type="button" data-onclick="saveWalkinCustomerSale('Cash')" class="bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2 rounded-lg text-xs shadow transition flex items-center justify-center">
+                                        <i class="fa-solid fa-money-bill-wave mr-1"></i> रोख विक्री (Cash)
+                                    </button>
+                                    <button type="button" data-onclick="saveWalkinCustomerSale('Credit')" class="bg-amber-600 hover:bg-amber-700 text-white font-bold py-2 rounded-lg text-xs shadow transition flex items-center justify-center">
+                                        <i class="fa-solid fa-credit-card mr-1"></i> उधारी विक्री (Credit)
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+
+                        <div class="border-t border-gray-200 p-3 flex-1 min-h-48 overflow-y-auto bg-gray-50">
+                            <div class="text-xs font-bold text-gray-600 mb-2 flex justify-between items-center">
+                                <span>आजची विक्री सूची (Sales Log)</span>
+                                <i class="fa-solid fa-receipt text-gray-400"></i>
+                            </div>
+                            <table class="w-full text-xs text-left">
+                                <thead class="bg-gray-200 text-gray-700">
+                                    <tr>
+                                        <th class="p-1.5">प्रकार/मोड</th>
+                                        <th class="p-1.5">ग्राहक नाव</th>
+                                        <th class="p-1.5">लिटर</th>
+                                        <th class="p-1.5 text-right">रक्कम</th>
+                                        <th class="p-1.5 text-center">कृती</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="sales-log-tbody" class="divide-y divide-gray-100">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="hidden" aria-hidden="true">
+                <span id="summary-shift-name">सकाळ</span>
+                <span id="summary-cow-liters">0.0 L</span>
+                <span id="summary-cow-amount">₹ 0.00</span>
+                <span id="summary-buffalo-liters">0.0 L</span>
+                <span id="summary-buffalo-amount">₹ 0.00</span>
+                <span id="summary-grand-liters">0.0 L</span>
+                <span id="summary-grand-amount">₹ 0.00</span>
+            </div>
+
+        </section>
+
+        <!-- TAB 2: FARMER DIRECTORY (उत्पादक यादी) -->
+        <section id="tab-content-farmer-directory" class="tab-content hidden space-y-6">
+            <div class="bg-white rounded-xl shadow-md border border-gray-200 p-6 space-y-6">
+                <div class="flex flex-wrap justify-between items-center gap-4">
+                    <h2 class="text-xl font-bold text-[#1a5f7a] flex items-center">
+                        <i class="fa-solid fa-users mr-2"></i> <span data-key="hdr_farmers_directory">उत्पादक नोंदणी व यादी (Farmer Directory)</span>
+                    </h2>
+                    <button data-onclick="openAddFarmerModal()" class="bg-[#1a5f7a] hover:bg-teal-800 text-white font-bold px-4 py-2 rounded-lg text-sm shadow transition flex items-center space-x-1">
+                        <i class="fa-solid fa-user-plus"></i>
+                        <span>नवीन उत्पादक जोडा</span>
+                    </button>
+                </div>
+
+                <div>
+                    <input type="text" id="farmer-search-input" data-onkeyup="filterFarmerTable()" placeholder="उत्पादक नाव किंवा कोड ने शोधा..." class="w-full md:w-1/3 border-gray-300 border rounded-lg p-2 text-sm focus:ring-[#008891]">
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-sm border-collapse">
+                        <thead class="bg-gray-100 text-gray-700 font-bold uppercase text-xs">
+                            <tr>
+                                <th class="p-3 border-b">कोड</th>
+                                <th class="p-3 border-b">उत्पादकाचे नाव</th>
+                                <th class="p-3 border-b">मोबाईल नंबर</th>
+                                <th class="p-3 border-b">दूध प्रकार</th>
+                                <th class="p-3 border-b">बचत शिल्लक ₹</th>
+                                <th class="p-3 border-b">कर्ज / अ‍ॅडव्हान्स शिल्लक ₹</th>
+                                <th class="p-3 border-b text-right">कृती</th>
+                            </tr>
+                        </thead>
+                        <tbody id="farmer-table-tbody" class="divide-y divide-gray-200">
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: MILK SALE CUSTOMER TAB (दूध विक्री ग्राहक) -->
+        <section id="tab-content-sale-customers" class="tab-content hidden space-y-6">
+            <div class="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden">
+                <!-- Sub-tabs Navigation Bar -->
+                <div class="bg-[#1a5f7a] p-2 flex flex-wrap gap-2 text-white text-sm font-semibold border-b border-teal-700">
+                    <button data-onclick="switchCustomerSaleTab('register-customer')" id="cust-subtab-btn-register-customer" class="cust-sale-subtab-btn px-4 py-2 rounded-lg bg-teal-600 shadow text-white flex items-center space-x-2 transition">
+                        <i class="fa-solid fa-address-book"></i> <span>1. रजिस्टर ग्राहक</span>
+                    </button>
+                    <button data-onclick="switchCustomerSaleTab('individual-sale')" id="cust-subtab-btn-individual-sale" class="cust-sale-subtab-btn px-4 py-2 rounded-lg hover:bg-teal-700 text-teal-100 flex items-center space-x-2 transition">
+                        <i class="fa-solid fa-file-invoice-dollar"></i> <span>2. वैयक्तिक ग्राहक विक्री व बिल जमा</span>
+                    </button>
+                    <button data-onclick="switchCustomerSaleTab('whole-dairy-sale')" id="cust-subtab-btn-whole-dairy-sale" class="cust-sale-subtab-btn px-4 py-2 rounded-lg hover:bg-teal-700 text-teal-100 flex items-center space-x-2 transition">
+                        <i class="fa-solid fa-truck-ramp-box"></i> <span>3. होल डेअरी ग्राहक विक्री (Credit/Cash)</span>
+                    </button>
+                </div>
+
+                <div class="p-6">
+                    <!-- SUB-TAB 1: REGISTER CUSTOMER -->
+                    <div id="cust-subcontent-register-customer" class="cust-sale-subcontent space-y-6">
+                        <div class="flex flex-wrap justify-between items-center gap-4 border-b pb-4">
+                            <div>
+                                <h3 class="text-lg font-bold text-[#1a5f7a]">ग्राहक नोंदणी व यादी (Milk Sale Customers)</h3>
+                                <p class="text-xs text-gray-500">डेअरीकडून नियमित दूध खरेदी करणाऱ्या ग्राहकांची नोंदणी करा</p>
+                            </div>
+                            <button data-onclick="openAddSaleCustomerModal()" class="bg-[#008891] hover:bg-teal-700 text-white font-bold px-4 py-2 rounded-lg text-sm shadow flex items-center space-x-1.5">
+                                <i class="fa-solid fa-user-plus"></i> <span>नवीन ग्राहक जोडा</span>
+                            </button>
+                        </div>
+
+                        <div>
+                            <input type="text" id="sale-customer-search" data-onkeyup="filterSaleCustomerTable()" placeholder="ग्राहक नाव, आयडी किंवा मोबाईलने शोधा..." class="w-full md:w-1/3 border-gray-300 border rounded-lg p-2 text-sm focus:ring-[#008891]">
+                        </div>
+
+                        <div class="overflow-x-auto border rounded-xl border-gray-200">
+                            <table class="w-full text-left text-sm border-collapse">
+                                <thead class="bg-gray-100 text-gray-700 font-bold uppercase text-xs">
+                                    <tr>
+                                        <th class="p-3 border-b">ग्राहक आयडी</th>
+                                        <th class="p-3 border-b">ग्राहकाचे नाव</th>
+                                        <th class="p-3 border-b">मोबाईल नंबर</th>
+                                        <th class="p-3 border-b">प्राथमिक दूध</th>
+                                        <th class="p-3 border-b">एकूण खरेदी रक्कम ₹</th>
+                                        <th class="p-3 border-b">जमा बिल ₹</th>
+                                        <th class="p-3 border-b text-red-600">बाकी बिल शिल्लक ₹</th>
+                                        <th class="p-3 border-b text-right">कृती</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="sale-customer-table-tbody" class="divide-y divide-gray-200">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- SUB-TAB 2: INDIVIDUAL CUSTOMER SALE & PAID BILL BALANCE REPORT -->
+                    <div id="cust-subcontent-individual-sale" class="cust-sale-subcontent hidden space-y-6">
+                        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                            <!-- Left: Payment Form -->
+                            <div class="lg:col-span-5 space-y-6">
+                                <div class="bg-amber-50/60 p-5 rounded-xl border border-amber-200 space-y-4">
+                                    <h4 class="font-bold text-amber-900 text-md border-b border-amber-200 pb-2 flex items-center">
+                                        <i class="fa-solid fa-hand-holding-dollar mr-2 text-amber-600"></i> ग्राहक बिल जमा करा (Manual Bill Payment)
+                                    </h4>
+                                    <form id="cust-pay-bill-form" data-onsubmit="saveCustomerBillPayment(event)" class="space-y-3">
+                                        <div>
+                                            <label class="block text-xs font-semibold text-gray-700 mb-1">ग्राहक निवडा *</label>
+                                            <select id="pay-bill-cust-select" required data-onchange="showSelectedCustBalanceInfo()" class="w-full border-gray-300 rounded-md border p-2 text-sm font-semibold">
+                                            </select>
+                                        </div>
+                                        
+                                        <div id="pay-bill-bal-info" class="hidden text-xs bg-white p-2.5 rounded border border-amber-300 flex justify-between font-bold">
+                                            <span>सध्याचे बाकी बिल:</span>
+                                            <span id="pay-bill-current-bal-val" class="text-red-600">₹ 0.00</span>
+                                        </div>
+
+                                        <div>
+                                            <label class="block text-xs font-semibold text-gray-700 mb-1">जमा दिलेली बिल रक्कम (₹) *</label>
+                                            <input type="number" step="1" id="pay-bill-amount-input" required placeholder="उदा. 500" class="w-full border-gray-300 rounded-md border p-2 text-sm font-bold text-green-700">
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs font-semibold text-gray-700 mb-1">पेमेंट पद्धत / टीप</label>
+                                            <input type="text" id="pay-bill-note-input" placeholder="उदा. रोख / UPI PhonePe" class="w-full border-gray-300 rounded-md border p-2 text-sm">
+                                        </div>
+                                        <button type="submit" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-lg text-sm shadow transition">
+                                            <i class="fa-solid fa-receipt mr-1"></i> बिल जमा नोंदवा
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+
+                            <!-- Right: Report -->
+                            <div class="lg:col-span-7 space-y-4">
+                                <div class="bg-gray-50 p-4 rounded-xl border border-gray-200 grid grid-cols-1 md:grid-cols-2 gap-3">
+                                    <div class="md:col-span-2">
+                                        <label class="block text-xs font-bold text-gray-700 mb-1">ग्राहक अहवाल निवडा:</label>
+                                        <select id="report-cust-select" data-onchange="renderIndividualCustomerReport()" class="w-full border-gray-300 rounded-md border p-2 text-sm font-semibold"></select>
+                                    </div>
+                                    <label class="block text-xs font-bold text-gray-700">पासून<input id="indiv-report-from" type="date" class="mt-1 w-full border-gray-300 rounded-md border p-2 text-sm"></label>
+                                    <label class="block text-xs font-bold text-gray-700">पर्यंत<input id="indiv-report-to" type="date" class="mt-1 w-full border-gray-300 rounded-md border p-2 text-sm"></label>
+                                    <div class="md:col-span-2 flex flex-wrap justify-end gap-2">
+                                        <button type="button" data-onclick="generateIndividualCustomerReport()" class="rounded-lg bg-[#1a5f7a] px-4 py-2 text-sm font-bold text-white shadow"><i class="fa-solid fa-chart-line mr-2"></i>अहवाल तयार करा</button>
+                                        <button type="button" data-onclick="exportIndividualCustomerReportPdf()" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white shadow"><i class="fa-solid fa-file-pdf mr-2"></i>PDF डाउनलोड</button>
+                                    </div>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                    <div class="bg-blue-50 border border-blue-200 p-3 rounded-xl">
+                                        <span class="text-xs text-blue-700 font-semibold block">एकूण खरेदी बिल</span>
+                                        <span id="report-cust-total-bill" class="text-lg font-bold text-blue-900">₹ 0.00</span>
+                                    </div>
+                                    <div class="bg-emerald-50 border border-emerald-200 p-3 rounded-xl">
+                                        <span class="text-xs text-emerald-700 font-semibold block">एकूण जमा केलेले बिल</span>
+                                        <span id="report-cust-paid-bill" class="text-lg font-bold text-emerald-900">₹ 0.00</span>
+                                    </div>
+                                    <div class="bg-red-50 border border-red-200 p-3 rounded-xl">
+                                        <span class="text-xs text-red-700 font-semibold block">उर्वरित बाकी बिल (Balance)</span>
+                                        <span id="report-cust-balance-bill" class="text-lg font-bold text-red-700">₹ 0.00</span>
+                                    </div>
+                                </div>
+
+                                <div class="overflow-x-auto border rounded-xl border-gray-200 shadow-sm bg-white">
+                                    <div class="p-3 bg-gray-100 border-b font-bold text-xs text-gray-700 flex justify-between items-center">
+                                        <span>ग्राहकाचा संपूर्ण विक्री व बिल जमा इतिहास (Transaction History)</span>
+                                    </div>
+                                    <table class="w-full text-left text-sm border-collapse">
+                                        <thead class="bg-gray-50 text-xs font-bold uppercase text-gray-600">
+                                            <tr>
+                                                <th class="p-2.5 border-b">तारीख</th>
+                                                <th class="p-2.5 border-b">प्रकार</th>
+                                                <th class="p-2.5 border-b">दूध (L)</th>
+                                                <th class="p-2.5 border-b">रक्कम / जमा ₹</th>
+                                                <th class="p-2.5 border-b">टीप</th>
+                                                <th class="p-2.5 border-b text-center">कृती</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="indiv-cust-history-tbody" class="divide-y divide-gray-200">
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- SUB-TAB 3: WHOLE DAIRY CUSTOMER SALE -->
+                    <div id="cust-subcontent-whole-dairy-sale" class="cust-sale-subcontent hidden space-y-6">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 shadow-sm"><span class="block text-sm font-bold text-amber-900">उपलब्ध गाय दूध</span><strong id="whole-milk-stock-cow" class="mt-1 block text-2xl font-black text-amber-800">0.00 लि.</strong></div>
+                            <div class="rounded-xl border border-blue-200 bg-blue-50 p-4 shadow-sm"><span class="block text-sm font-bold text-blue-900">उपलब्ध म्हैस दूध</span><strong id="whole-milk-stock-buffalo" class="mt-1 block text-2xl font-black text-blue-800">0.00 लि.</strong></div>
+                        </div>
+                        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                            <!-- Left: Form -->
+                            <div class="lg:col-span-4 space-y-4">
+                                <div class="bg-gradient-to-br from-teal-50 to-emerald-50 p-5 rounded-xl border border-teal-200 space-y-4 shadow-sm">
+                                    <h4 class="font-bold text-[#1a5f7a] text-md border-b border-teal-200 pb-2 flex items-center">
+                                        <i class="fa-solid fa-truck-moving mr-2 text-teal-700"></i> होल डेअरी / घाऊक दूध विक्री
+                                    </h4>
+                                    <form id="whole-dairy-form" data-onsubmit="saveWholeDairySale(event)" class="space-y-3">
+                                        <div>
+                                            <label class="block text-xs font-semibold text-gray-700 mb-1">डेअरी / खरेदीदाराचे नाव *</label>
+                                            <select id="whole-dairy-name" required class="w-full border-gray-300 rounded-md border p-2 text-sm focus:ring-[#008891]"><option value="">खरेदीदार निवडा</option></select>
+                                        </div>
+                                        <div class="grid grid-cols-2 gap-2">
+                                            <div>
+                                                <label class="block text-xs font-semibold text-gray-700 mb-1">दूध प्रकार</label>
+                                                <select id="whole-dairy-milk-type" class="w-full border-gray-300 rounded-md border p-2 text-sm font-semibold">
+                                                    <option value="म्हैस">म्हैस (Buffalo)</option>
+                                                    <option value="गाय">गाय (Cow)</option>
+                                                </select>
+                                            </div>
+                                            <div>
+                                                <label class="block text-xs font-semibold text-gray-700 mb-1">पेमेंट प्रकार *</label>
+                                                <select id="whole-dairy-pay-type" class="w-full border-gray-300 rounded-md border p-2 text-sm font-bold text-teal-800">
+                                                    <option value="Cash">रोख (Cash)</option>
+                                                    <option value="Credit">उधारी (Credit)</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="grid grid-cols-2 gap-2">
+                                            <div>
+                                                <label class="block text-xs font-semibold text-gray-700 mb-1">लिटर (Liters) *</label>
+                                                <input type="number" step="0.5" id="whole-dairy-liters" required data-oninput="calcWholeDairyTotal()" placeholder="0.0" class="w-full border-gray-300 rounded-md border p-2 text-sm font-bold">
+                                            </div>
+                                            <div>
+                                                <label class="block text-xs font-semibold text-gray-700 mb-1">दर (₹/L) *</label>
+                                                <input type="number" step="0.5" id="whole-dairy-rate" required data-oninput="calcWholeDairyTotal()" placeholder="55.00" class="w-full border-gray-300 rounded-md border p-2 text-sm font-bold">
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label class="block text-xs font-semibold text-gray-700 mb-1">एकूण रक्कम ₹</label>
+                                            <input type="number" id="whole-dairy-total" readonly class="w-full bg-white border-gray-300 rounded-md border p-2 text-base font-black text-[#1a5f7a]">
+                                        </div>
+                                        <button type="submit" class="w-full bg-[#1a5f7a] hover:bg-teal-800 text-white font-bold py-2.5 rounded-lg text-sm shadow transition">
+                                            <i class="fa-solid fa-plus-circle mr-1"></i> बल्क विक्री नोंदवा
+                                        </button>
+                                        <button type="button" data-onclick="openWholeBuyerModal()" class="w-full bg-teal-700 hover:bg-teal-800 text-white font-bold py-2.5 rounded-lg text-sm shadow transition"><i class="fa-solid fa-user-plus mr-2"></i>दूध संघ / बेकरी / खरेदीदार जोडा</button>
+                                    </form>
+                                </div>
+                            </div>
+
+                            <!-- Right: Reports -->
+                            <div class="lg:col-span-8 space-y-6">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div class="bg-emerald-50 border border-emerald-200 p-4 rounded-xl shadow-sm flex justify-between items-center">
+                                        <div>
+                                            <span class="text-xs text-emerald-800 font-bold block uppercase">💵 रोख विक्री (Cash Sales Total)</span>
+                                            <span id="whole-report-cash-liters" class="text-sm font-bold text-emerald-700 block mt-1">0.0 L</span>
+                                            <span id="whole-report-cash-amount" class="text-2xl font-black text-emerald-900">₹ 0.00</span>
+                                        </div>
+                                        <i class="fa-solid fa-money-bill-wave text-3xl text-emerald-300"></i>
+                                    </div>
+
+                                    <div class="bg-amber-50 border border-amber-200 p-4 rounded-xl shadow-sm flex justify-between items-center">
+                                        <div>
+                                            <span class="text-xs text-amber-800 font-bold block uppercase">📜 उधारी विक्री (Credit Sales Total)</span>
+                                            <span id="whole-report-credit-liters" class="text-sm font-bold text-amber-700 block mt-1">0.0 L</span>
+                                            <span id="whole-report-credit-amount" class="text-2xl font-black text-amber-900">₹ 0.00</span>
+                                        </div>
+                                        <i class="fa-solid fa-credit-card text-3xl text-amber-300"></i>
+                                    </div>
+                                </div>
+
+                                <div class="bg-gray-50 p-4 rounded-xl border border-gray-200 flex flex-wrap justify-between items-center gap-3">
+                                    <h4 class="font-bold text-[#1a5f7a] text-sm">होल डेअरी विक्री अहवाल लॉग</h4>
+                                    <div class="flex items-center space-x-3">
+                                        <select id="whole-report-filter" data-onchange="renderWholeDairyReport()" class="border-gray-300 rounded-md border p-1.5 text-xs font-semibold">
+                                            <option value="today">आजचा दैनिक अहवाल (Today)</option>
+                                            <option value="month">या महिन्याचा अहवाल (This Month)</option>
+                                            <option value="pending">वसुली बाकी उधारी (Unpaid Credit)</option>
+                                            <option value="all">सर्व अहवाल (All Records)</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="overflow-x-auto border rounded-xl border-gray-200 bg-white">
+                                    <table class="w-full text-left text-sm border-collapse">
+                                        <thead class="bg-gray-100 text-xs font-bold uppercase text-gray-700">
+                                            <tr>
+                                                <th class="p-3 border-b">तारीख</th>
+                                                <th class="p-3 border-b">खरेदीदार डेअरी नाव</th>
+                                                <th class="p-3 border-b">दूध</th>
+                                                <th class="p-3 border-b">प्रकार</th>
+                                                <th class="p-3 border-b">लिटर</th>
+                                                <th class="p-3 border-b">दर</th>
+                                                <th class="p-3 border-b text-right">एकूण रक्कम</th>
+                                                <th class="p-3 border-b text-right">कृती</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="whole-dairy-table-tbody" class="divide-y divide-gray-200">
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- NEW TAB CONTENT: DAILY EXPENDITURE -->
+        <section id="tab-content-daily-expenditure" class="tab-content hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Expense Entry Form (Left 5 cols) -->
+                <div class="lg:col-span-5 space-y-4">
+                    <div class="bg-white rounded-xl shadow-md border border-gray-200 p-5 space-y-4">
+                        <h3 class="font-bold text-[#1a5f7a] text-lg border-b pb-2 flex items-center">
+                            <i class="fa-solid fa-receipt mr-2 text-teal-600"></i> खर्च नोंदणी (Daily Expense Form)
+                        </h3>
+                        
+                        <form id="expense-form" data-onsubmit="saveExpense(event)" class="space-y-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1">तारीख (Date) *</label>
+                                <input type="date" id="exp-date" required class="w-full border-gray-300 rounded-md border p-2 text-sm font-semibold">
+                            </div>
+                            
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1">सत्र (Shift) *</label>
+                                <select id="exp-shift" required class="w-full border-gray-300 rounded-md border p-2 text-sm font-semibold">
+                                    <option value="सकाळ">सकाळ (Morning)</option>
+                                    <option value="संध्याकाळ">संध्याकाळ (Evening)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1">खर्च प्रकार / प्रकार श्रेणी (Expense Category) *</label>
+                                <select id="exp-category" required class="w-full border-gray-300 rounded-md border p-2 text-sm font-semibold">
+                                    <option value="इंधन / वाहतूक">इंधन / वाहतूक (Fuel & Transport)</option>
+                                    <option value="डेअरी स्टेशनरी / पावती रोल">डेअरी स्टेशनरी / पावती रोल (Stationery)</option>
+                                    <option value="वीजबिल / मेन्टेनन्स">वीजबिल / मेन्टेनन्स (Electricity & Maintenance)</option>
+                                    <option value="लॅब केमिकल्स / सॅम्पलिंग">लॅब केमिकल्स (Lab Chemicals & Cleaning)</option>
+                                    <option value="इतर खर्च">इतर दैनंदिन खर्च (Other Expenses)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1">रक्कम (Expense Amount ₹) *</label>
+                                <input type="number" step="1" id="exp-amount" min="1" required placeholder="उदा. 250" class="w-full border-gray-300 rounded-md border p-2 text-sm font-bold text-red-600">
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1">पेमेंट मोड (Payment Mode) *</label>
+                                <select id="exp-pay-mode" required class="w-full border-gray-300 rounded-md border p-2 text-sm font-semibold">
+                                    <option value="Cash">रोख (Cash)</option>
+                                    <option value="UPI / Online">UPI / ऑनलाइन (Online)</option>
+                                </select>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-gray-700 mb-1">संकलन केंद्र टीप / विवरण (Collection Centre Note / Reason)</label>
+                                <textarea id="exp-note" rows="2" placeholder="खर्चाचे सविस्तर विवरण किंवा टीप..." class="w-full border-gray-300 rounded-md border p-2 text-sm"></textarea>
+                            </div>
+
+                            <button type="submit" class="w-full bg-[#1a5f7a] hover:bg-teal-800 text-white font-bold py-2.5 rounded-lg text-sm shadow transition">
+                                <i class="fa-solid fa-plus-circle mr-1"></i> खर्च जतन करा
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Expense Log & Summary (Right 7 cols) -->
+                <div class="lg:col-span-7 space-y-4">
+                    <!-- Total Expense Summary Card -->
+                    <div class="bg-red-50 border border-red-200 p-4 rounded-xl shadow-sm flex justify-between items-center">
+                        <div>
+                            <span class="text-xs text-red-800 font-bold block uppercase">एकूण नोंदवलेला खर्च (Total Daily Expenses)</span>
+                            <span id="exp-total-display" class="text-2xl font-black text-red-700">₹ 0.00</span>
+                        </div>
+                        <i class="fa-solid fa-receipt text-3xl text-red-300"></i>
+                    </div>
+
+                    <!-- Expense Table Log -->
+                    <div class="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden">
+                        <div class="p-3 bg-gray-50 border-b font-bold text-xs text-gray-700 flex justify-between items-center">
+                            <span>दैनंदिन खर्च सूची (Daily Expenses Log)</span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-sm border-collapse">
+                                <thead class="bg-gray-100 text-xs font-bold uppercase text-gray-700">
+                                    <tr>
+                                        <th class="p-2.5 border-b">तारीख/सत्र</th>
+                                        <th class="p-2.5 border-b">प्रकार</th>
+                                        <th class="p-2.5 border-b">मोड</th>
+                                        <th class="p-2.5 border-b">टीप / विवरण</th>
+                                        <th class="p-2.5 border-b text-right">रक्कम (₹)</th>
+                                        <th class="p-2.5 border-b text-center">कृती</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="expense-table-tbody" class="divide-y divide-gray-200">
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: REPORTS -->
+        <section id="tab-content-reports" class="tab-content hidden space-y-6">
+            <div class="bg-white rounded-xl shadow-md border border-gray-200 p-6 space-y-6">
+                <h2 class="text-xl font-bold text-[#1a5f7a] flex items-center border-b pb-3">
+                    <i class="fa-solid fa-chart-column mr-2"></i> <span data-key="hdr_reports">दूध संकलन अहवाल (Reports)</span>
+                </h2>
+
+                <div class="rounded-xl border border-teal-200 bg-teal-50 p-4">
+                    <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+                        <div>
+                            <label class="mb-1 block text-xs font-bold text-gray-700">अहवालाचा प्रकार</label>
+                            <select id="dairy-report-mode" data-onchange="toggleDairyReportMode()" class="rounded-md border border-gray-300 bg-white p-2 text-sm font-bold">
+                                <option value="daily">दैनिक अहवाल (Daily)</option>
+                                <option value="range">तारीख ते तारीख (From–To)</option>
+                            </select>
+                        </div>
+                        <div id="dairy-report-daily-controls" class="flex flex-wrap items-end gap-2">
+                            <div><label class="mb-1 block text-xs font-bold text-gray-700">तारीख</label><input id="dairy-report-date" type="date" class="rounded-md border border-gray-300 bg-white p-2 text-sm"></div>
+                        </div>
+                        <div id="dairy-report-range-controls" class="hidden flex-wrap items-end gap-2">
+                            <div><label class="mb-1 block text-xs font-bold text-gray-700">पासून</label><input id="dairy-report-from" type="date" class="rounded-md border border-gray-300 bg-white p-2 text-sm"></div>
+                            <div><label class="mb-1 block text-xs font-bold text-gray-700">पर्यंत</label><input id="dairy-report-to" type="date" class="rounded-md border border-gray-300 bg-white p-2 text-sm"></div>
+                        </div>
+                        <button data-onclick="generateDairyReport()" class="rounded-lg bg-[#1a5f7a] px-5 py-2.5 text-sm font-bold text-white shadow"><i class="fa-solid fa-chart-line mr-2"></i>अहवाल तयार करा</button>
+                        <button data-onclick="exportDairyReportPdf()" class="rounded-lg bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white shadow"><i class="fa-solid fa-file-pdf mr-2"></i>PDF डाउनलोड</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 5: ADMINISTRATOR -->
+        <section id="tab-content-admin" class="tab-content hidden space-y-6">
+            <div class="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden">
+                <div class="bg-[#1a5f7a] text-white px-6 py-4 flex justify-between items-center">
+                    <h2 class="text-xl font-bold flex items-center">
+                        <i class="fa-solid fa-gears mr-2"></i> प्रशासक नियंत्रण कक्ष (Administrator Control Panel)
+                    </h2>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-12 min-h-[500px]">
+                    <!-- Sidebar -->
+                    <div class="md:col-span-3 bg-gray-50 border-r border-gray-200 p-3 space-y-1">
+                        <button data-onclick="switchAdminSubTab('billing')" id="admin-subtab-btn-billing" class="admin-subtab-btn w-full text-left px-4 py-3 rounded-lg text-sm font-bold text-[#1a5f7a] bg-teal-50 border-l-4 border-[#008891] transition flex items-center space-x-2">
+                            <i class="fa-solid fa-file-invoice-dollar w-5"></i> <span>बिल आणि पेमेंट</span>
+                        </button>
+                        <button data-onclick="switchAdminSubTab('loans')" id="admin-subtab-btn-loans" class="admin-subtab-btn w-full text-left px-4 py-3 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-100 transition flex items-center space-x-2">
+                            <i class="fa-solid fa-hand-holding-dollar w-5"></i> <span>कर्ज आणि अ‍ॅडव्हान्स</span>
+                        </button>
+                        <button data-onclick="switchAdminSubTab('savings')" id="admin-subtab-btn-savings" class="admin-subtab-btn w-full text-left px-4 py-3 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-100 transition flex items-center space-x-2">
+                            <i class="fa-solid fa-piggy-bank w-5 text-emerald-600"></i> <span>बचत (Savings)</span>
+                        </button>
+                        <button data-onclick="switchAdminSubTab('bonus')" id="admin-subtab-btn-bonus" class="admin-subtab-btn w-full text-left px-4 py-3 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-100 transition flex items-center space-x-2">
+                            <i class="fa-solid fa-gift w-5"></i> <span>बोनस कॅल्क्युलेटर</span>
+                        </button>
+                        <button data-onclick="switchAdminSubTab('ratemaster')" id="admin-subtab-btn-ratemaster" class="admin-subtab-btn w-full text-left px-4 py-3 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-100 transition flex items-center space-x-2">
+                            <i class="fa-solid fa-sliders w-5"></i> <span>दर पत्रक मास्टर</span>
+                        </button>
+                        <button data-onclick="switchAdminSubTab('settings')" id="admin-subtab-btn-settings" class="admin-subtab-btn w-full text-left px-4 py-3 rounded-lg text-sm font-semibold text-gray-700 hover:bg-gray-100 transition flex items-center space-x-2">
+                            <i class="fa-solid fa-screwdriver-wrench w-5"></i> <span>सिस्टम सेटिंग्ज व डेटा</span>
+                        </button>
+                    </div>
+
+                    <!-- Sub-tab Content Area -->
+                    <div class="md:col-span-9 p-6">
+                        
+                        <!-- 1. BILLING & PAYMENTS -->
+                        <div id="admin-subcontent-billing" class="admin-subcontent space-y-6">
+                            <h3 class="text-lg font-bold text-[#1a5f7a] border-b pb-2">10-दिवसांचे बिल, पेमेंट आणि A4 प्रिंट</h3>
+                            
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-teal-50 p-4 rounded-xl border border-teal-100">
+                                <div>
+                                    <label class="block text-xs font-semibold text-gray-700 mb-1">कालावधी (Period)</label>
+                                    <select id="billing-period-select" class="w-full border-gray-300 rounded-md border p-2 text-sm">
+                                        <option value="1">1 ते 10 तारीख (1st - 10th)</option>
+                                        <option value="2">11 ते 20 तारीख (11th - 20th)</option>
+                                        <option value="3">21 ते अखेर तारीख (21st - End)</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-gray-700 mb-1">महिना व वर्ष</label>
+                                    <input type="month" id="billing-month" class="w-full border-gray-300 rounded-md border p-2 text-sm">
+                                </div>
+                                <div class="flex items-end space-x-2">
+                                    <button data-onclick="prepareAndPrintBillingData()" class="w-full bg-[#1a5f7a] hover:bg-teal-800 text-white font-bold py-2 rounded-lg text-sm shadow transition flex items-center justify-center space-x-1.5">
+                                        <i class="fa-solid fa-print"></i>
+                                        <span>बिल तयार करा, जतन करा व प्रिंट करा</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-sm border-collapse">
+                                    <thead class="bg-gray-100 text-gray-700 font-bold text-xs uppercase">
+                                        <tr>
+                                            <th class="p-3 border-b">कोड</th>
+                                            <th class="p-3 border-b">उत्पादक नाव</th>
+                                            <th class="p-3 border-b">एकूण लिटर</th>
+                                            <th class="p-3 border-b">एकूण बिल ₹</th>
+                                            <th class="p-3 border-b">कर्ज/अ‍ॅडव्हान्स कपात ₹</th>
+                                            <th class="p-3 border-b">बचत कपात ₹</th>
+                                            <th class="p-3 border-b">निव्वळ देय ₹</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="billing-tbody" class="divide-y divide-gray-200">
+                                        <tr><td colspan="7" class="text-center p-4 text-gray-500">कृपया बिल तयार करण्यासाठी वरील बटणावर क्लिक करा</td></tr>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- 2. LOANS & ADVANCES -->
+                        <div id="admin-subcontent-loans" class="admin-subcontent space-y-6 hidden">
+                            <div class="bg-gray-100 border-b border-gray-200 px-4 py-2 flex flex-wrap gap-2 rounded-lg">
+                                <button data-onclick="switchLoanSubTab('issue-loan')" id="loan-subtab-btn-issue-loan" class="loan-subtab-btn px-4 py-1.5 rounded-md text-xs font-bold bg-white text-[#1a5f7a] shadow-sm">कर्ज वाटप</button>
+                                <button data-onclick="switchLoanSubTab('loan-statement')" id="loan-subtab-btn-loan-statement" class="loan-subtab-btn px-4 py-1.5 rounded-md text-xs font-bold text-gray-700">वैयक्तिक कर्ज खतावणी व सारांश</button>
+                                <button data-onclick="switchLoanSubTab('loan-summary')" id="loan-subtab-btn-loan-summary" class="loan-subtab-btn px-4 py-1.5 rounded-md text-xs font-bold text-gray-700">कर्ज सारांश</button>
+                            </div>
+
+                            <div id="loan-subtab-content-issue-loan" class="loan-subtab-content space-y-5">
+                                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                <div class="rounded-xl border border-teal-100 bg-teal-50/50 p-4">
+                                <h3 class="mb-3 text-md font-bold text-[#1a5f7a]">नवीन कर्ज / अ‍ॅडव्हान्स देणे</h3>
+                                <form id="loan-issue-form" data-onsubmit="saveNewLoan(event)" class="space-y-3">
+                                    <div>
+                                        <label class="block text-xs font-semibold text-gray-700 mb-1">उत्पादक निवडा *</label>
+                                        <select id="loan-farmer-select" required class="w-full border-gray-300 rounded-md border p-2 text-sm">
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-gray-700 mb-1">कर्ज / अ‍ॅडव्हान्स रक्कम (₹) *</label>
+                                        <input type="number" id="loan-amount-input" required min="1" placeholder="उदा. 5000" class="w-full border-gray-300 rounded-md border p-2 text-sm font-bold">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs font-semibold text-gray-700 mb-1">कारण / टीप</label>
+                                        <input type="text" id="loan-note-input" placeholder="उदा. पशुखाद्य" class="w-full border-gray-300 rounded-md border p-2 text-sm">
+                                    </div>
+                                    <button type="submit" class="bg-[#1a5f7a] hover:bg-teal-800 text-white font-bold py-2 px-4 rounded-lg shadow text-sm transition">कर्ज / अ‍ॅडव्हान्स वाटप करा</button>
+                                </form>
+                                </div>
+                                <div class="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">
+                                    <h3 class="mb-3 text-md font-bold text-emerald-900">कर्ज जमा / परतफेड नोंद</h3>
+                                    <form id="loan-deposit-form" data-onsubmit="saveLoanDeposit(event)" class="space-y-3">
+                                        <label class="block text-xs font-semibold text-gray-700">तारीख<input id="loan-deposit-date" type="date" required class="mt-1 w-full rounded-md border border-gray-300 p-2 text-sm"></label>
+                                        <label class="block text-xs font-semibold text-gray-700">उत्पादक निवडा *<select id="loan-deposit-farmer-select" required data-onchange="showLoanDepositBalance()" class="mt-1 w-full rounded-md border border-gray-300 p-2 text-sm"></select></label>
+                                        <p id="loan-deposit-current-balance" class="text-xs font-semibold text-emerald-900">सध्याची कर्ज बाकी: ₹0.00</p>
+                                        <label class="block text-xs font-semibold text-gray-700">जमा रक्कम ₹ *<input id="loan-deposit-amount" type="number" min="0.01" step="0.01" required placeholder="उदा. 500" class="mt-1 w-full rounded-md border border-gray-300 p-2 text-sm font-bold"></label>
+                                        <button type="submit" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white shadow">जमा नोंद जतन करा</button>
+                                    </form>
+                                </div>
+                                </div>
+                                <div class="rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+                                    <h3 class="mb-3 text-md font-bold text-amber-900">दूध संकलनातून नियमित कर्ज वसुली</h3>
+                                    <form id="loan-recovery-setting-form" data-onsubmit="saveLoanRecoverySetting(event)" class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+                                        <label class="block text-xs font-semibold text-gray-700">कर्ज घेतलेला उत्पादक<select id="loan-recovery-farmer-select" required data-onchange="showLoanRecoveryBalance()" class="mt-1 w-full rounded-md border border-gray-300 p-2 text-sm"></select></label>
+                                        <label class="block text-xs font-semibold text-gray-700">प्रति संकलन कपात ₹<input id="loan-recovery-per-collection" type="number" min="0" step="0.01" required placeholder="उदा. 100" class="mt-1 w-full rounded-md border border-gray-300 p-2 text-sm font-bold"></label>
+                                        <button type="submit" class="rounded-lg bg-amber-700 px-4 py-2 text-sm font-bold text-white shadow">कपात रक्कम जतन करा</button>
+                                    </form>
+                                    <p id="loan-recovery-current-balance" class="mt-2 text-xs font-semibold text-amber-900">सध्याची कर्ज बाकी: ₹0.00</p>
+                                    <p class="mt-2 text-xs text-gray-600">ठरवलेली रक्कम प्रत्येक पुढील संकलनातून कर्ज शिल्लक पूर्ण फिटेपर्यंत आपोआप कपात होईल.</p>
+                                </div>
+                            </div>
+
+                            <!-- NEW SUB-TAB CONTENT: INDIVIDUAL LOAN STATEMENT & DETAILED SUMMARY REPORT -->
+                            <div id="loan-subtab-content-loan-statement" class="loan-subtab-content hidden space-y-5">
+                                <div class="bg-teal-50/70 p-4 rounded-xl border border-teal-200 flex flex-wrap items-center justify-between gap-4">
+                                    <div class="flex-1 min-w-[240px]">
+                                        <label class="block text-xs font-bold text-teal-900 mb-1"><i class="fa-solid fa-user-check mr-1"></i> उत्पादक निवडा (Select Farmer):</label>
+                                        <select id="statement-loan-farmer-select" data-onchange="renderIndividualLoanStatement()" class="w-full border-gray-300 rounded-md border p-2 text-sm font-semibold text-gray-800 focus:ring-[#008891]">
+                                        </select>
+                                    </div>
+                                    <div class="flex items-end">
+                                        <button data-onclick="printIndividualLoanA4Statement()" class="bg-[#1a5f7a] hover:bg-teal-800 text-white font-bold py-2 px-4 rounded-lg shadow text-xs transition flex items-center space-x-1.5">
+                                            <i class="fa-solid fa-file-pdf text-sm"></i>
+                                            <span>A4 कर्ज खतावणी प्रिंट करा (Print A4 Ledger)</span>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Summary Cards Grid -->
+                                <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                                    <div class="bg-blue-50 border border-blue-200 p-3.5 rounded-xl">
+                                        <span class="text-xs text-blue-800 font-bold block uppercase">दिलेले कर्ज (Credit +)</span>
+                                        <span id="stmt-total-given" class="text-xl font-extrabold text-blue-900 mt-1 block">₹ 0.00</span>
+                                        <span class="text-[10px] text-blue-600">एकूण वितरीत कर्ज रक्कम</span>
+                                    </div>
+                                    <div class="bg-emerald-50 border border-emerald-200 p-3.5 rounded-xl">
+                                        <span class="text-xs text-emerald-800 font-bold block uppercase">वसूल / कपात (Debit -)</span>
+                                        <span id="stmt-total-recovered" class="text-xl font-extrabold text-emerald-800 mt-1 block">₹ 0.00</span>
+                                        <span class="text-[10px] text-emerald-600">दूध बिलातून जमा/वसूल</span>
+                                    </div>
+                                    <div class="bg-rose-50 border border-rose-200 p-3.5 rounded-xl">
+                                        <span class="text-xs text-rose-800 font-bold block uppercase">बाकी कर्ज शिल्लक (Balance)</span>
+                                        <span id="stmt-remaining-balance" class="text-xl font-black text-rose-700 mt-1 block">₹ 0.00</span>
+                                        <span class="text-[10px] text-rose-600">सध्या देय उरलेली रक्कम</span>
+                                    </div>
+                                    <div class="bg-amber-50 border border-amber-200 p-3.5 rounded-xl">
+                                        <span class="text-xs text-amber-800 font-bold block uppercase">एकूण व्यवहार नोंदी</span>
+                                        <span id="stmt-total-transactions" class="text-xl font-extrabold text-amber-900 mt-1 block">0</span>
+                                        <span class="text-[10px] text-amber-700">एकूण व्यवहार नोंदणी</span>
+                                    </div>
+                                </div>
+
+                                <!-- Comprehensive Ledger Summary Table -->
+                                <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                                    <div class="bg-gray-50 p-3 border-b border-gray-200 flex justify-between items-center font-bold text-xs text-gray-700">
+                                        <span><i class="fa-solid fa-list-check mr-1 text-teal-700"></i> वैयक्तिक कर्ज व कपात खातेवही (Loan Credit/Debit Ledger Statement)</span>
+                                        <span id="stmt-farmer-badge" class="bg-teal-100 text-teal-800 px-2 py-0.5 rounded text-[11px]">--</span>
+                                    </div>
+                                    <div class="overflow-x-auto">
+                                        <table class="w-full text-left text-sm border-collapse">
+                                            <thead class="bg-gray-100 text-xs font-bold uppercase text-gray-700">
+                                                <tr>
+                                                    <th class="p-3 border-b">तारीख (Date)</th>
+                                                    <th class="p-3 border-b">व्यवहार प्रकार (Transaction Type)</th>
+                                                    <th class="p-3 border-b text-right text-blue-900">कर्ज दिलेले (+) Credit</th>
+                                                    <th class="p-3 border-b text-right text-emerald-800">कपात / जमा (-) Debit</th>
+                                                    <th class="p-3 border-b text-right">उर्वरित शिल्लक (Running Balance ₹)</th>
+                                                    <th class="p-3 border-b">टीप / विवरण (Details)</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="stmt-loan-ledger-tbody" class="divide-y divide-gray-200">
+                                                <tr><td colspan="6" class="p-4 text-center text-gray-400">माहिती उपलब्ध करण्यासाठी उत्पादक निवडा</td></tr>
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="loan-subtab-content-loan-summary" class="loan-subtab-content hidden space-y-4">
+                                <div class="flex justify-end"><button data-onclick="exportLoanSummaryPdf()" class="rounded-lg bg-[#1a5f7a] px-4 py-2 text-xs font-bold text-white"><i class="fa-solid fa-file-pdf mr-2"></i>कर्ज सारांश PDF</button></div>
+                                <div class="overflow-x-auto">
+                                    <table class="w-full text-left text-sm border-collapse">
+                                        <thead class="bg-gray-100 text-xs font-bold uppercase text-gray-700">
+                                            <tr>
+                                                <th class="p-3 border-b">कोड</th>
+                                                <th class="p-3 border-b">उत्पादक नाव</th>
+                                                <th class="p-3 border-b">एकूण कर्ज दिले ₹</th>
+                                                <th class="p-3 border-b">वसूल झाले ₹</th>
+                                                <th class="p-3 border-b">बाकी शिल्लक ₹</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="overall-loan-summary-tbody" class="divide-y divide-gray-200">
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 3. SAVINGS -->
+                        <div id="admin-subcontent-savings" class="admin-subcontent space-y-6 hidden">
+                            <div class="bg-emerald-50 border border-emerald-200 p-1.5 rounded-lg flex space-x-2">
+                                <button data-onclick="switchSavingsSubTab('savings-rate')" id="savings-subtab-btn-savings-rate" class="savings-subtab-btn px-4 py-2 rounded-md text-xs font-bold bg-[#1a5f7a] text-white shadow transition">
+                                    <i class="fa-solid fa-percent mr-1"></i> बचत दर (Savings Rate)
+                                </button>
+                                <button data-onclick="switchSavingsSubTab('individual-savings')" id="savings-subtab-btn-individual-savings" class="savings-subtab-btn px-4 py-2 rounded-md text-xs font-bold text-gray-700 hover:bg-emerald-100 transition">
+                                    <i class="fa-solid fa-user-check mr-1"></i> वैयक्तिक बचत (Individual Savings)
+                                </button>
+                                <button data-onclick="switchSavingsSubTab('total-savings')" id="savings-subtab-btn-total-savings" class="savings-subtab-btn px-4 py-2 rounded-md text-xs font-bold text-gray-700 hover:bg-emerald-100 transition">
+                                    <i class="fa-solid fa-vault mr-1"></i> सर्व उत्पादकांची एकूण बचत (Total Savings)
+                                </button>
+                            </div>
+
+                            <div id="savings-subcontent-savings-rate" class="savings-subcontent space-y-4">
+                                <h3 class="text-md font-bold text-[#1a5f7a] border-b pb-2">बचत दर व नियम (Savings Rate Settings)</h3>
+                                <div class="bg-white p-5 rounded-xl border border-gray-200 shadow-sm max-w-xl space-y-4">
+                                    <p class="text-xs text-gray-600">
+                                        दूध संकलनाच्या वेळी प्रति लिटरनुसार आपोआप कपात होणारा बचत दर येथे सेट करा. 
+                                    </p>
+                                    <div>
+                                        <label class="block text-xs font-bold text-gray-700 mb-1">प्रति लिटर बचत कपात दर (₹ / Liter):</label>
+                                        <div class="relative rounded-md shadow-sm">
+                                            <div class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
+                                                <span class="text-gray-500 sm:text-sm font-bold">₹</span>
+                                            </div>
+                                            <input type="number" step="0.1" min="0" id="savings-rate-per-liter-input" value="1.00" class="block w-full rounded-md border-gray-300 pl-8 pr-12 py-2 text-sm font-bold focus:border-[#008891] focus:ring-[#008891]">
+                                            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3">
+                                                <span class="text-gray-500 text-xs font-semibold">/ Liter</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="pt-2">
+                                        <button data-onclick="saveSavingsRateSetting()" class="bg-[#1a5f7a] hover:bg-teal-800 text-white font-bold py-2 px-5 rounded-lg text-xs shadow transition">
+                                            <i class="fa-solid fa-floppy-disk mr-1"></i> बचत दर सेव्ह करा
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div id="savings-subcontent-individual-savings" class="savings-subcontent hidden space-y-4">
+                                <div class="flex flex-wrap items-end gap-3">
+                                    <div class="max-w-md flex-1 min-w-[240px]">
+                                        <label class="block text-xs font-semibold text-gray-700 mb-1">उत्पादक निवडा (Select Farmer):</label>
+                                        <select id="indiv-savings-farmer-select" data-onchange="renderIndividualSavingsDetails()" class="w-full border-gray-300 rounded-md border p-2 text-sm font-semibold text-gray-800 focus:ring-[#008891]">
+                                        </select>
+                                    </div>
+                                    <button data-onclick="exportIndividualSavingsPdf()" class="rounded-lg bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white shadow hover:bg-emerald-800">
+                                        <i class="fa-solid fa-file-pdf mr-2"></i>उत्पादकाची बचत PDF
+                                    </button>
+                                </div>
+
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
+                                    <div class="bg-emerald-50 border border-emerald-200 p-4 rounded-xl shadow-sm">
+                                        <span class="text-xs text-emerald-800 font-semibold block">एकूण जमा बचत शिल्लक</span>
+                                        <span id="indiv-savings-total-bal" class="text-2xl font-black text-emerald-700">₹ 0.00</span>
+                                    </div>
+                                    <div class="bg-blue-50 border border-blue-200 p-4 rounded-xl shadow-sm">
+                                        <span class="text-xs text-blue-800 font-semibold block">एकूण दूध संकलन नोंदी</span>
+                                        <span id="indiv-savings-entries-count" class="text-2xl font-bold text-blue-900">0</span>
+                                    </div>
+                                </div>
+
+                                <div class="overflow-x-auto border rounded-xl border-gray-200 shadow-sm">
+                                    <div class="p-3 bg-gray-50 border-b font-bold text-xs text-gray-700">
+                                        उत्पादकाचा बचत कपात इतिहास
+                                    </div>
+                                    <table class="w-full text-left text-sm border-collapse">
+                                        <thead class="bg-gray-100 text-xs font-bold uppercase text-gray-600">
+                                            <tr>
+                                                <th class="p-2.5 border-b">तारीख</th>
+                                                <th class="p-2.5 border-b">सत्र</th>
+                                                <th class="p-2.5 border-b">दूध (L)</th>
+                                                <th class="p-2.5 border-b">जमा बचत कपात (₹)</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="indiv-savings-history-tbody" class="divide-y divide-gray-200">
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            <div id="savings-subcontent-total-savings" class="savings-subcontent hidden space-y-4">
+                                <div class="bg-gradient-to-r from-[#1a5f7a] to-[#008891] text-white p-5 rounded-xl shadow-md flex justify-between items-center">
+                                    <div>
+                                        <span class="text-xs text-teal-100 uppercase tracking-wide font-bold">डेअरीतील सर्व उत्पादकांची एकूण जमा बचत</span>
+                                        <div id="dairy-grand-savings-total" class="text-3xl font-extrabold text-yellow-300 mt-1">₹ 0.00</div>
+                                    </div>
+                                    <div class="flex flex-col items-end gap-2">
+                                        <button data-onclick="exportTotalSavingsPdf()" class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white shadow hover:bg-emerald-800">
+                                            <i class="fa-solid fa-file-pdf mr-2"></i>संपूर्ण बचत PDF
+                                        </button>
+                                        <i class="fa-solid fa-piggy-bank text-3xl text-emerald-300/80"></i>
+                                    </div>
+                                </div>
+
+                                <div class="overflow-x-auto border rounded-xl border-gray-200 shadow-sm">
+                                    <table class="w-full text-left text-sm border-collapse">
+                                        <thead class="bg-gray-100 text-xs font-bold uppercase text-gray-700">
+                                            <tr>
+                                                <th class="p-3 border-b">कोड (ID)</th>
+                                                <th class="p-3 border-b">उत्पादक नाव</th>
+                                                <th class="p-3 border-b">मोबाईल नंबर</th>
+                                                <th class="p-3 border-b">एकूण जमा बचत शिल्लक (₹)</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="total-savings-summary-tbody" class="divide-y divide-gray-200">
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 4. BONUS CALCULATOR -->
+                        <div id="admin-subcontent-bonus" class="admin-subcontent space-y-6 hidden">
+                            <h3 class="text-lg font-bold text-[#1a5f7a] border-b pb-2">वार्षिक बोनस गणक (Bonus Calculator)</h3>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-yellow-50 p-4 rounded-xl border border-yellow-200">
+                                <div>
+                                    <label class="block text-xs font-semibold text-gray-700 mb-1">बोनस दर (₹ प्रति लिटर)</label>
+                                    <input type="number" id="bonus-rate-input" value="5" min="0" step="0.01" class="w-full border-gray-300 rounded-md border p-2 text-sm font-bold">
+                                </div>
+                                <div class="flex items-end">
+                                    <div class="flex w-full gap-2"><button data-onclick="calculateBonusAll()" class="flex-1 bg-[#1a5f7a] hover:bg-teal-800 text-white font-bold py-2 rounded-lg text-sm shadow transition">बोनस हिशोब करा</button><button data-onclick="exportBonusPdf()" class="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white shadow"><i class="fa-solid fa-file-pdf"></i></button></div>
+                                </div>
+                            </div>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-sm border-collapse">
+                                    <thead class="bg-gray-100 font-bold text-xs uppercase text-gray-700">
+                                        <tr>
+                                            <th class="p-3 border-b">कोड</th>
+                                            <th class="p-3 border-b">उत्पादक नाव</th>
+                                            <th class="p-3 border-b">एकूण लिटर</th>
+                                            <th class="p-3 border-b">दूध बिल ₹</th>
+                                            <th class="p-3 border-b">बोनस दर ₹/लि.</th>
+                                            <th class="p-3 border-b">देय बोनस ₹</th>
+                                            <th class="p-3 border-b">शेतकरी स्वाक्षरी</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="bonus-tbody" class="divide-y divide-gray-200">
+                                        <tr><td colspan="7" class="text-center p-4 text-gray-500">बोनस हिशोब करण्यासाठी वरील बटणावर क्लिक करा</td></tr>
+                                    </tbody>
+                                    <tfoot id="bonus-tfoot" class="bg-amber-50 font-bold"></tfoot>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- 5. RATE MASTER -->
+                        <div id="admin-subcontent-ratemaster" class="admin-subcontent space-y-6 hidden">
+                            <h3 class="text-lg font-bold text-[#1a5f7a] border-b pb-2">दूध खरेदी दर पत्रक (FAT + SNF Rate Charts)</h3>
+                            <div class="grid grid-cols-1 gap-4 rounded-xl border border-teal-200 bg-teal-50 p-4 sm:grid-cols-2">
+                                <label class="text-xs font-semibold text-gray-700">दर नोंद तारीख<input type="date" id="rate-entry-date" class="mt-1 w-full rounded-md border border-gray-300 bg-white p-2 text-sm"></label>
+                                <label class="text-xs font-semibold text-gray-700">हा दर लागू दिनांकापासून<input type="date" id="rate-effective-date" class="mt-1 w-full rounded-md border border-gray-300 bg-white p-2 text-sm"></label>
+                                <p class="text-xs text-gray-600 sm:col-span-2">हे दोन FAT + SNF तक्ते फक्त दूध खरेदी / संकलन दरांसाठी आहेत. विक्री दर बदलणार नाहीत.</p>
+                            </div>
+                            <div class="grid grid-cols-1 gap-6">
+                                <div class="space-y-4 rounded-xl border border-amber-200 bg-amber-50/40 p-4">
+                                    <h4 class="text-sm font-bold text-amber-900">🐄 गाय दूध खरेदी दर तक्ता</h4>
+                                    <div class="grid grid-cols-2 gap-3 text-xs sm:grid-cols-2">
+                                        <label class="font-semibold">सुरुवातीचा FAT<input type="number" min="0" max="20" step="0.1" id="cow-min-fat" class="mt-1 w-full rounded border p-1.5"></label>
+                                        <label class="font-semibold">शेवटचा FAT<input type="number" min="0" max="20" step="0.1" id="cow-max-fat" class="mt-1 w-full rounded border p-1.5"></label>
+                                    </div>
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <p class="text-xs text-gray-600">प्रत्येक 0.1 FAT साठी एक ओळ तयार होईल. SNF आणि दर स्वतः भरा. संकलनातील FAT/SNF जवळच्या जोडीशी जुळवले जाईल.</p>
+                                        <button type="button" data-onclick="generateRateTable('cow')" class="rounded-lg border border-amber-300 bg-white px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-50">गाय दर तक्ता तयार करा</button>
+                                    </div>
+                                    <div id="cow-rate-table-panel" class="hidden rounded-lg border border-amber-200 bg-white p-2"></div>
+                                </div>
+                                <div class="space-y-4 rounded-xl border border-blue-200 bg-blue-50/40 p-4">
+                                    <label class="block text-xs font-semibold text-blue-900">पूर्वी जतन केलेले खरेदी दर
+                                        <select id="rate-version-select" data-onchange="loadRateVersion(this.value)" class="mt-1 w-full rounded-md border border-blue-300 bg-white p-2 text-sm"><option value="">दर इतिहासातून निवडा</option></select>
+                                    </label>
+                                    <h4 class="text-sm font-bold text-blue-900">🐃 म्हैस दूध खरेदी दर तक्ता</h4>
+                                    <div class="grid grid-cols-2 gap-3 text-xs sm:grid-cols-2">
+                                        <label class="font-semibold">सुरुवातीचा FAT<input type="number" min="0" max="20" step="0.1" id="buff-min-fat" class="mt-1 w-full rounded border p-1.5"></label>
+                                        <label class="font-semibold">शेवटचा FAT<input type="number" min="0" max="20" step="0.1" id="buff-max-fat" class="mt-1 w-full rounded border p-1.5"></label>
+                                    </div>
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <p class="text-xs text-gray-600">प्रत्येक 0.1 FAT साठी एक ओळ तयार होईल. SNF आणि दर स्वतः भरा. संकलनातील FAT/SNF जवळच्या जोडीशी जुळवले जाईल.</p>
+                                        <button type="button" data-onclick="generateRateTable('buff')" class="rounded-lg border border-blue-300 bg-white px-3 py-2 text-xs font-bold text-blue-900 hover:bg-blue-50">म्हैस दर तक्ता तयार करा</button>
+                                    </div>
+                                    <div id="buff-rate-table-panel" class="hidden rounded-lg border border-blue-200 bg-white p-2"></div>
+                                </div>
+                            </div>
+                            <div class="flex justify-end">
+                                <button data-onclick="saveRateMasterSettings()" class="rounded-lg bg-[#1a5f7a] px-5 py-2 text-xs font-bold text-white hover:bg-teal-800">दोन्ही खरेदी दर तक्ते जतन करा</button>
+                            </div>
+                            <div class="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-4">
+                                <div><h4 class="font-bold text-emerald-900"><i class="fa-solid fa-tags mr-2"></i>क्विक शिफ्ट दूध विक्री दर सेटअप</h4><p class="mt-1 text-xs text-gray-600">हे दर दूध संकलनाच्या FAT/SNF दरपत्रकापासून स्वतंत्र आहेत. ग्राहक विक्रीमध्ये दूध प्रकार निवडल्यानंतर हा दर आपोआप भरला जाईल.</p></div>
+                                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <label class="text-xs font-semibold text-emerald-900">🐄 गाय विक्री दर ₹/लिटर<input type="number" min="0.01" step="0.5" id="cow-quick-sale-rate" value="55" class="mt-1 w-full rounded-md border border-emerald-300 bg-white p-2 text-sm font-bold"></label>
+                                    <label class="text-xs font-semibold text-emerald-900">🐃 म्हैस विक्री दर ₹/लिटर<input type="number" min="0.01" step="0.5" id="buff-quick-sale-rate" value="75" class="mt-1 w-full rounded-md border border-emerald-300 bg-white p-2 text-sm font-bold"></label>
+                                </div>
+                                <div class="flex justify-end"><button data-onclick="saveQuickShiftSaleRates()" class="rounded-lg bg-emerald-700 px-5 py-2 text-xs font-bold text-white"><i class="fa-solid fa-floppy-disk mr-2"></i>विक्री दर जतन करा</button></div>
+                            </div>
+                        </div>
+
+                        <!-- 6. SETTINGS & DATA -->
+                        <div id="admin-subcontent-settings" class="admin-subcontent space-y-6 hidden">
+                            <h3 class="text-lg font-bold text-[#1a5f7a] border-b pb-2">सिस्टम सेटिंग्ज व डेटा व्यवस्थापन</h3>
+                            <div class="grid grid-cols-1 gap-5 xl:grid-cols-2">
+                                <div class="space-y-3 rounded-xl border bg-gray-50 p-4">
+                                    <h4 class="font-bold text-[#1a5f7a]"><i class="fa-solid fa-users-gear mr-2"></i>वापरकर्ता व्यवस्थापन</h4>
+                                    <form id="user-create-form" data-onsubmit="createDairyUser(event)" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                        <input id="new-user-id" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+" placeholder="वापरकर्ता ID" class="rounded-md border p-2 text-sm">
+                                        <input id="new-user-name" required placeholder="नाव" class="rounded-md border p-2 text-sm">
+                                        <input id="new-user-password" type="password" required minlength="8" placeholder="तात्पुरता पासवर्ड (किमान 8)" class="rounded-md border p-2 text-sm">
+                                        <input id="new-user-mobile" placeholder="मोबाईल (ऐच्छिक)" class="rounded-md border p-2 text-sm">
+                                        <button class="rounded-lg bg-[#1a5f7a] px-4 py-2 text-sm font-bold text-white sm:col-span-2"><i class="fa-solid fa-user-plus mr-2"></i>मर्यादित वापरकर्ता तयार करा</button>
+                                    </form>
+                                    <p class="text-xs text-gray-600">वापरकर्त्याला दूध संकलन, उत्पादक यादी, दूध विक्री ग्राहक आणि दैनिक खर्च एवढाच प्रवेश मिळेल.</p>
+                                    <div id="dairy-user-list" class="divide-y rounded-lg border bg-white text-sm"></div>
+                                </div>
+                                <div class="space-y-3 rounded-xl border bg-sky-50 p-4">
+                                    <h4 class="font-bold text-[#1a5f7a]"><i class="fa-solid fa-calendar-days mr-2"></i>आर्थिक वर्ष व्यवस्थापन</h4>
+                                    <form id="financial-year-form" data-onsubmit="createFinancialYear(event)" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                        <input id="new-financial-year-label" required placeholder="उदा. 2026–27" class="rounded-md border p-2 text-sm sm:col-span-2">
+                                        <label class="text-xs font-semibold">सुरू तारीख<input id="new-financial-year-start" type="date" required class="mt-1 w-full rounded-md border p-2 text-sm"></label>
+                                        <label class="text-xs font-semibold">शेवट तारीख<input id="new-financial-year-end" type="date" required class="mt-1 w-full rounded-md border p-2 text-sm"></label>
+                                        <button class="rounded-lg bg-[#1a5f7a] px-4 py-2 text-sm font-bold text-white sm:col-span-2"><i class="fa-solid fa-calendar-plus mr-2"></i>आर्थिक वर्ष तयार करा</button>
+                                    </form>
+                                    <div id="financial-year-list" class="divide-y rounded-lg border bg-white text-sm"></div>
+                                    <p class="text-xs text-gray-600">प्रत्येक वर्षाचे संकलन, विक्री, कर्ज व्यवहार व खर्च स्वतंत्र ठेवले जातात; उत्पादक/ग्राहक आणि चालू बाकी पुढे राहते.</p>
+                                </div>
+                                <div class="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+                                    <h4 class="font-bold text-[#1a5f7a]"><i class="fa-solid fa-key mr-2"></i>लॉगिन पासवर्ड बदला (Change password)</h4>
+                                    <p class="text-xs text-gray-600">या खात्याचा पासवर्ड सुरक्षित Supabase Auth मधून बदला. पासवर्ड साध्या मजकूराच्या डेटाबेस कॉलममध्ये ठेवला जात नाही.</p>
+                                    <form id="account-password-form" data-onsubmit="changeDairyPassword(event)" class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                        <input id="current-account-password" type="password" required autocomplete="current-password" placeholder="सध्याचा पासवर्ड" class="rounded-md border p-2 text-sm sm:col-span-2">
+                                        <input id="new-account-password" type="password" required minlength="8" autocomplete="new-password" placeholder="नवीन पासवर्ड (किमान 8)" class="rounded-md border p-2 text-sm">
+                                        <input id="confirm-account-password" type="password" required minlength="8" autocomplete="new-password" placeholder="नवीन पासवर्ड पुन्हा लिहा" class="rounded-md border p-2 text-sm">
+                                        <button class="rounded-lg bg-amber-700 px-4 py-2 text-sm font-bold text-white sm:col-span-2"><i class="fa-solid fa-floppy-disk mr-2"></i>पासवर्ड अपडेट करा</button>
+                                    </form>
+                                </div>
+                                <div class="space-y-3 rounded-xl border border-rose-200 bg-rose-50 p-4">
+                                    <h4 class="font-bold text-[#1a5f7a]"><i class="fa-solid fa-mobile-screen-button mr-2"></i>या डिव्हाइसवरील खाते (This device)</h4>
+                                    <p class="text-xs text-gray-600">या संगणक किंवा फोनवरील जतन केलेले लॉगिन बंद करा. पुढील वापरासाठी पुन्हा लॉगिन करावे लागेल.</p>
+                                    <button data-onclick="signOutDairyUser()" class="rounded-lg bg-rose-700 px-4 py-2 text-sm font-bold text-white"><i class="fa-solid fa-right-from-bracket mr-2"></i>या डिव्हाइसवरून लॉग आउट करा</button>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <div id="dairy-user-edit-modal" class="hidden fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4 no-print">
+        <form id="dairy-user-edit-form" data-onsubmit="saveDairyUserEdit(event)" class="w-full max-w-md space-y-4 rounded-xl bg-white p-5 shadow-xl">
+            <div class="flex items-center justify-between"><h3 class="text-lg font-bold text-[#1a5f7a]">वापरकर्ता खाते संपादित करा</h3><button type="button" data-onclick="closeDairyUserEdit()" class="text-gray-500"><i class="fa-solid fa-xmark"></i></button></div>
+            <input id="edit-user-id" type="hidden">
+            <label class="block text-xs font-semibold">वापरकर्ता ID<input id="edit-user-login" required minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+" class="mt-1 w-full rounded-md border p-2 text-sm"></label>
+            <label class="block text-xs font-semibold">नाव<input id="edit-user-name" required maxlength="100" class="mt-1 w-full rounded-md border p-2 text-sm"></label>
+            <label class="block text-xs font-semibold">नवीन पासवर्ड (ऐच्छिक)<input id="edit-user-password" type="password" minlength="8" autocomplete="new-password" placeholder="बदलायचा असल्यास नवीन पासवर्ड लिहा" class="mt-1 w-full rounded-md border p-2 text-sm"></label>
+            <p class="text-[11px] text-gray-500">वापरकर्त्याला मर्यादित प्रवेशच राहील. पासवर्ड न भरल्यास सध्याचा पासवर्ड कायम राहील.</p>
+            <div class="flex justify-end gap-2"><button type="button" data-onclick="closeDairyUserEdit()" class="rounded-lg border px-4 py-2 text-sm font-bold text-gray-700">रद्द करा</button><button class="rounded-lg bg-[#1a5f7a] px-4 py-2 text-sm font-bold text-white"><i class="fa-solid fa-floppy-disk mr-2"></i>बदल जतन करा</button></div>
+        </form>
+    </div>
+
+    <!-- MODAL 1: ADD / EDIT FARMER -->
+    <div id="farmer-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+            <div class="bg-[#1a5f7a] text-white p-4 flex justify-between items-center">
+                <h3 class="font-bold" id="farmer-modal-title">नवीन उत्पादक जोडा</h3>
+                <button data-onclick="closeFarmerModal()" class="text-white hover:text-gray-300"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form id="farmer-modal-form" data-onsubmit="saveFarmer(event)" class="p-5 space-y-3">
+                <input type="hidden" id="modal-is-edit" value="false">
+                <div>
+                    <div class="flex justify-between items-center mb-1">
+                        <label class="block text-xs font-semibold text-gray-700">उत्पादक कोड (Farmer ID) *</label>
+                        <span class="text-[10px] text-teal-700 font-bold bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
+                            <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Auto / Typeable
+                        </span>
+                    </div>
+                    <input type="number" id="modal-farmer-code" required placeholder="उदा. 101" class="w-full border-gray-300 rounded-md border p-2 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-[#008891] focus:border-[#008891]">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">उत्पादकाचे नाव *</label>
+                    <input type="text" id="modal-farmer-name" required placeholder="उत्पादकाचे पूर्ण नाव" class="w-full border-gray-300 rounded-md border p-2 text-sm focus:ring-2 focus:ring-[#008891]">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">मोबाईल नंबर</label>
+                    <input type="text" id="modal-farmer-phone" placeholder="98XXXXXXXX" class="w-full border-gray-300 rounded-md border p-2 text-sm focus:ring-2 focus:ring-[#008891]">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">प्राथमिक दूध प्रकार</label>
+                    <select id="modal-farmer-milktype" class="w-full border-gray-300 rounded-md border p-2 text-sm">
+                        <option value="म्हैस">म्हैस (Buffalo)</option>
+                        <option value="गाय">गाय (Cow)</option>
+                    </select>
+                </div>
+                <div class="flex justify-end space-x-2 pt-3 border-t">
+                    <button type="button" data-onclick="closeFarmerModal()" class="px-4 py-2 border rounded-lg text-sm text-gray-600 hover:bg-gray-100">रद्द करा</button>
+                    <button type="submit" class="px-4 py-2 bg-[#1a5f7a] text-white rounded-lg font-bold text-sm hover:bg-teal-800">जतन करा</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 2: ADD / EDIT SALE CUSTOMER -->
+    <div id="sale-customer-modal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 no-print">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+            <div class="bg-[#008891] text-white p-4 flex justify-between items-center">
+                <h3 class="font-bold" id="sale-cust-modal-title">नवीन दुग्ध विक्री ग्राहक जोडा</h3>
+                <button data-onclick="closeAddSaleCustomerModal()" class="text-white hover:text-gray-200"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <form id="sale-cust-modal-form" data-onsubmit="saveSaleCustomer(event)" class="p-5 space-y-3">
+                <input type="hidden" id="modal-cust-is-edit" value="false">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">ग्राहक आयडी / कोड *</label>
+                    <input type="number" id="modal-sale-cust-code" required placeholder="उदा. 501" class="w-full border-gray-300 rounded-md border p-2 text-sm font-bold text-gray-900 focus:ring-[#008891]">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">ग्राहकाचे नाव *</label>
+                    <input type="text" id="modal-sale-cust-name" required placeholder="ग्राहकाचे पूर्ण नाव" class="w-full border-gray-300 rounded-md border p-2 text-sm focus:ring-[#008891]">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">मोबाईल नंबर</label>
+                    <input type="text" id="modal-sale-cust-phone" placeholder="98XXXXXXXX" class="w-full border-gray-300 rounded-md border p-2 text-sm focus:ring-[#008891]">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-gray-700 mb-1">प्राथमिक दूध प्रकार</label>
+                    <select id="modal-sale-cust-milktype" class="w-full border-gray-300 rounded-md border p-2 text-sm">
+                        <option value="म्हैस">म्हैस (Buffalo)</option>
+                        <option value="गाय">गाय (Cow)</option>
+                    </select>
+                </div>
+                <div class="flex justify-end space-x-2 pt-3 border-t">
+                    <button type="button" data-onclick="closeAddSaleCustomerModal()" class="px-4 py-2 border rounded-lg text-sm text-gray-600 hover:bg-gray-100">रद्द करा</button>
+                    <button type="submit" class="px-4 py-2 bg-[#008891] text-white rounded-lg font-bold text-sm hover:bg-teal-800">जतन करा</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="whole-buyer-modal" class="hidden fixed inset-0 bg-black/50 z-[70] flex items-center justify-center p-4 no-print">
+        <div class="w-full max-w-md overflow-hidden rounded-xl bg-white shadow-xl">
+            <div class="flex items-center justify-between bg-[#1a5f7a] p-4 text-white"><h3 class="font-bold">नवीन डेअरी / दूध संघ / बेकरी</h3><button type="button" data-onclick="closeWholeBuyerModal()"><i class="fa-solid fa-xmark"></i></button></div>
+            <form id="whole-buyer-form" data-onsubmit="saveWholeBuyer(event)" class="space-y-3 p-5">
+                <label class="block text-xs font-bold text-gray-700">नाव *<input id="whole-buyer-name" required maxlength="100" class="mt-1 w-full rounded-md border p-2 text-sm"></label>
+                <label class="block text-xs font-bold text-gray-700">मोबाईल<input id="whole-buyer-phone" class="mt-1 w-full rounded-md border p-2 text-sm"></label>
+                <div class="flex justify-end gap-2 border-t pt-3"><button type="button" data-onclick="closeWholeBuyerModal()" class="rounded-lg border px-4 py-2 text-sm">रद्द करा</button><button class="rounded-lg bg-[#1a5f7a] px-4 py-2 text-sm font-bold text-white">जतन करा</button></div>
+            </form>
+        </div>
+    </div>
+
+    <div id="collection-delete-dialog" class="hidden fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4 no-print" role="dialog" aria-modal="true" aria-labelledby="collection-delete-title" aria-describedby="collection-delete-description">
+        <div class="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl">
+            <h2 id="collection-delete-title" class="text-lg font-bold text-[#1a5f7a]">दूध नोंद मिटवा</h2>
+            <p id="collection-delete-description" class="mt-2 text-sm text-gray-700">ही दूध संकलन नोंद मिटवायची आहे का?</p>
+            <p id="collection-delete-details" class="mt-2 text-sm font-semibold text-gray-900"></p>
+            <div class="mt-5 flex justify-end gap-3">
+                <button type="button" id="cancel-collection-delete" data-onclick="cancelCollectionDelete()" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700">रद्द करा</button>
+                <button type="button" id="confirm-collection-delete" data-onclick="confirmCollectionDelete()" class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white">नोंद मिटवा</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="record-delete-dialog" class="hidden fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4 no-print" role="dialog" aria-modal="true" aria-labelledby="record-delete-title" aria-describedby="record-delete-description">
+        <div class="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl">
+            <h2 id="record-delete-title" class="text-lg font-bold text-[#1a5f7a]">नोंद हटवा</h2>
+            <p id="record-delete-description" class="mt-2 text-sm text-gray-700"></p>
+            <div class="mt-5 flex justify-end gap-3">
+                <button type="button" id="cancel-record-delete" data-onclick="cancelRecordDelete()" class="rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700">रद्द करा</button>
+                <button type="button" id="confirm-record-delete" data-onclick="confirmRecordDelete()" class="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white">नोंद हटवा</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- THERMAL RECEIPT PRINT AREA -->
+    <div id="receipt-print-area" class="hidden">
+        <div style="text-align: center; font-size: 13px; font-weight: 800; margin-bottom: 4px;">गायत्री दूध संकलन, शिराळा</div>
+        <div style="font-size: 12px; font-weight: 600; border-bottom: 1px dashed #000; padding-bottom: 5px; margin-bottom: 5px;">
+            <div style="display: flex; justify-content: space-between;"><span><strong>तारीख व वेळ:</strong></span><span id="receipt-date-time">--</span></div>
+            <div style="display: flex; justify-content: space-between;"><span><strong>ग्राहक/उत्पादक कोड:</strong></span><span id="receipt-farmer-code">--</span></div>
+            <div style="display: flex; justify-content: space-between;"><span><strong>नाव:</strong></span><span id="receipt-farmer-name">--</span></div>
+            <div style="display: flex; justify-content: space-between;"><span><strong>दूध प्रकार:</strong></span><span id="receipt-milk-type">--</span></div>
+        </div>
+        <table style="width: 100%; font-size: 12px; font-weight: 600; text-align: left; border-bottom: 1px dashed #000; margin-bottom: 5px;">
+            <tr><td>लिटर (Liters):</td><td style="text-align: right; font-weight: bold;" id="receipt-liters">0.0</td></tr>
+            <tr id="receipt-fat-snf-row"><td>FAT/SNF:</td><td style="text-align: right;" id="receipt-fat-snf">0.0 / 0.0</td></tr>
+            <tr><td>दर (Rate ₹/L):</td><td style="text-align: right;" id="receipt-rate">₹ 0.00</td></tr>
+            <tr style="font-weight: bold; border-top: 1px dotted #ccc;"><td>एकूण बिल (Gross):</td><td style="text-align: right;" id="receipt-gross">₹ 0.00</td></tr>
+            <tr id="receipt-credit-previous-row" style="display: none;"><td>मागील उधारी बाकी:</td><td style="text-align: right;" id="receipt-credit-previous">₹ 0.00</td></tr>
+            <tr id="receipt-grand-total-row" style="display: none; font-weight: bold; border-top: 1px solid #111; font-size: 12px;"><td>एकूण देय (Gross + मागील बाकी):</td><td style="text-align: right;" id="receipt-grand-total">₹ 0.00</td></tr>
+        </table>
+        <div id="receipt-deductions-container" style="font-size: 11.5px; font-weight: 600; border-bottom: 1px dashed #000; padding-bottom: 5px; margin-bottom: 5px;">
+            <div style="display: flex; justify-content: space-between;"><span>(-) बचत कपात:</span><span id="receipt-savings">₹ 0</span></div>
+            <div style="display: flex; justify-content: space-between;"><span>(-) कर्ज/अ‍ॅडव्हान्स कपात:</span><span id="receipt-loan-ded">₹ 0</span></div>
+            <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: 12px; margin-top: 3px; background: #eee; padding: 2px;">
+                <span>निव्वळ देय (Net):</span><span id="receipt-net">₹ 0.00</span>
+            </div>
+        </div>
+        <div id="receipt-balances-container" style="font-size: 11px; font-weight: 600; border-bottom: 1px dashed #000; padding-bottom: 5px; margin-bottom: 5px;">
+            <div style="display: flex; justify-content: space-between;"><span>एकूण जमा बचत:</span><span id="receipt-total-savings">₹ 0</span></div>
+            <div style="display: flex; justify-content: space-between;"><span>एकूण बाकी कर्ज/अ‍ॅडव्हान्स:</span><span id="receipt-total-loan-bal">₹ 0</span></div>
+        </div>
+        <div style="text-align: center; font-size: 11px; margin-top: 5px; font-weight: bold;"> धन्यवाद! पुन्हा या. </div>
+    </div>
+
+    <!-- A4 PRINT CONTAINER -->
+    <div id="a4-print-container" style="display: none;"></div>
+
+    <!-- FOOTER -->
+    <footer class="bg-gray-800 text-gray-400 text-xs py-4 text-center mt-auto border-t border-gray-700 no-print">
+        <p>© 2026 गायत्री दूध संकलन (Gayatri Dudh Sankalen). सर्व हक्क सुरक्षित.</p>
+    </footer>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <!-- GAYATRI_SCRIPT -->
+</body>
+</html>

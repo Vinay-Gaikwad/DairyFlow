@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  collectionDraftSchema, customerCreateSchema, customerLoanCreateSchema, customerLoanPaymentSchema,
-  dairySettingsSchema, dairyUserGrantSchema, parseRateChartEntriesCsv,
+  collectionDraftSchema,
+  collectionDraftStorageSchema,
+  customerCreateSchema,
+  customerLoanCreateSchema,
+  customerLoanPaymentSchema,
+  dairySettingsSchema,
+  dairyUserGrantSchema,
+  parseRateChartEntriesCsv,
 } from './index.js';
 
 describe('collectionDraftSchema', () => {
@@ -25,22 +31,70 @@ describe('collectionDraftSchema', () => {
   });
 });
 
+describe('collectionDraftStorageSchema', () => {
+  it('defaults older saved drafts to the FAT rate basis', () => {
+    const draft = {
+      customerId: null,
+      customerSearch: '',
+      collectionDate: '',
+      collectionTime: '',
+      shift: 'MORNING',
+      milkType: 'COW',
+      quantityLiters: '',
+      fat: '',
+      snf: '',
+      clr: '',
+      bonus: '0.00',
+      reduction: '0.00',
+      loanRecoveryOverride: '',
+      otherAdjustment: '0.00',
+    };
+    expect(collectionDraftStorageSchema.parse(draft).rateBasis).toBe('FAT');
+  });
+});
+
 describe('customer form validation', () => {
   it('normalizes customer codes and accepts optional contact details', () => {
-    expect(customerCreateSchema.parse({
-      customerCode: ' 001 ', name: ' Anita Rao ', mobile: null, address: null,
-      milkType: 'COW', joiningDate: '2026-09-29',
-    })).toMatchObject({ customerCode: '001', name: 'Anita Rao', mobile: null, address: null });
+    expect(
+      customerCreateSchema.parse({
+        customerCode: ' 001 ',
+        name: ' Anita Rao ',
+        mobile: null,
+        address: null,
+        milkType: 'COW',
+        joiningDate: '2026-09-29',
+      }),
+    ).toMatchObject({ customerCode: '1', name: 'Anita Rao', mobile: null, address: null });
   });
 
   it('rejects invalid customer codes, empty names and invalid joining dates', () => {
     const customer = {
-      customerCode: '001', name: 'Anita Rao', mobile: null, address: null,
-      milkType: 'COW', joiningDate: '2026-09-29',
+      customerCode: '001',
+      name: 'Anita Rao',
+      mobile: null,
+      address: null,
+      milkType: 'COW',
+      joiningDate: '2026-09-29',
     };
-    expect(customerCreateSchema.safeParse({ ...customer, customerCode: '001 A' }).success).toBe(false);
+    expect(customerCreateSchema.safeParse({ ...customer, customerCode: '001 A' }).success).toBe(
+      false,
+    );
     expect(customerCreateSchema.safeParse({ ...customer, name: ' ' }).success).toBe(false);
-    expect(customerCreateSchema.safeParse({ ...customer, joiningDate: '29/09/2026' }).success).toBe(false);
+    expect(customerCreateSchema.safeParse({ ...customer, joiningDate: '29/09/2026' }).success).toBe(
+      false,
+    );
+  });
+
+  it('accepts the shared 500 boundary for either animal type', () => {
+    const customer = {
+      customerCode: '500',
+      name: 'Vinay Dairy Customer',
+      mobile: null,
+      address: null,
+      joiningDate: '2026-10-20',
+    };
+    expect(customerCreateSchema.safeParse({ ...customer, milkType: 'COW' }).success).toBe(true);
+    expect(customerCreateSchema.safeParse({ ...customer, milkType: 'BUFFALO' }).success).toBe(true);
   });
 });
 
@@ -57,20 +111,40 @@ describe('parseRateChartEntriesCsv', () => {
     ]);
     expect(() => parseRateChartEntriesCsv('FAT', '3.5,30\n3.50,31')).toThrow('repeats');
   });
+
+  it('accepts more than the former 10,000 row ceiling', () => {
+    const rows = Array.from(
+      { length: 10_001 },
+      (_, index) => `${(index / 1000).toFixed(3)},25`,
+    ).join('\n');
+    expect(parseRateChartEntriesCsv('FAT', rows)).toHaveLength(10_001);
+  });
 });
 
 describe('loan form validation', () => {
   it('normalizes loan codes and permits a nullable due date', () => {
-    expect(customerLoanCreateSchema.parse({
-      customerId: '00000000-0000-4000-8000-000000000001', loanCode: ' loan-4 ',
-      principalAmount: '5000.00', reductionPerCollection: '100', startedOn: '2026-09-01', dueOn: null, notes: '',
-    })).toMatchObject({ loanCode: 'LOAN-4', dueOn: null });
+    expect(
+      customerLoanCreateSchema.parse({
+        customerId: '00000000-0000-4000-8000-000000000001',
+        loanCode: ' loan-4 ',
+        principalAmount: '5000.00',
+        reductionPerCollection: '100',
+        startedOn: '2026-09-01',
+        dueOn: null,
+        notes: '',
+      }),
+    ).toMatchObject({ loanCode: 'LOAN-4', dueOn: null });
   });
 
   it('rejects invalid date order, non-positive amounts and excess decimal precision', () => {
     const base = {
-      customerId: '00000000-0000-4000-8000-000000000001', loanCode: 'L-1',
-      principalAmount: '5000.00', reductionPerCollection: '100', startedOn: '2026-09-10', dueOn: '2026-09-01', notes: '',
+      customerId: '00000000-0000-4000-8000-000000000001',
+      loanCode: 'L-1',
+      principalAmount: '5000.00',
+      reductionPerCollection: '100',
+      startedOn: '2026-09-10',
+      dueOn: '2026-09-01',
+      notes: '',
     };
     expect(customerLoanCreateSchema.safeParse(base).success).toBe(false);
     expect(customerLoanPaymentSchema.safeParse({ amount: '0', note: '' }).success).toBe(false);
@@ -81,12 +155,21 @@ describe('loan form validation', () => {
 describe('dairy administration validation', () => {
   it('accepts valid tenant settings and rejects invalid timezones or billing modes', () => {
     const settings = {
-      name: 'Green Valley Dairy', ownerName: 'Asha', mobile: '+919876543210', address: '',
-      timezone: 'Asia/Kolkata', footerMessage: 'Thank you', billingMode: 'CUSTOM',
+      name: 'Green Valley Dairy',
+      ownerName: 'Asha',
+      mobile: '+919876543210',
+      address: '',
+      timezone: 'Asia/Kolkata',
+      footerMessage: 'Thank you',
+      billingMode: 'CUSTOM',
     };
     expect(dairySettingsSchema.parse(settings).billingMode).toBe('CUSTOM');
-    expect(dairySettingsSchema.safeParse({ ...settings, timezone: 'Mars/Olympus' }).success).toBe(false);
-    expect(dairySettingsSchema.safeParse({ ...settings, billingMode: 'WEEKLY' }).success).toBe(false);
+    expect(dairySettingsSchema.safeParse({ ...settings, timezone: 'Mars/Olympus' }).success).toBe(
+      false,
+    );
+    expect(dairySettingsSchema.safeParse({ ...settings, billingMode: 'WEEKLY' }).success).toBe(
+      false,
+    );
   });
 
   it('requires a verified international phone format and an assigned dairy role', () => {

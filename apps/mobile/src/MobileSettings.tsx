@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text, LocalizedInput as TextInput } from './localization';
 import * as Network from 'expo-network';
 import * as SecureStore from 'expo-secure-store';
 import { Check, RefreshCw, Save } from 'lucide-react-native';

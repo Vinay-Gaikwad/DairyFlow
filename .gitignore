@@ -1,4 +1,13 @@
 node_modules/
+/.pnpm-local/
+/apps/desktop/release-*/
+/apps/mobile/android/gradle-failure.txt
+/android-live-screen.png
+/android-test-screen.png
+/Clear-Operational-Data-*.sql
+/final_rele/
+/tmp/
+/win7-test-vm/
 dist/
 build/
 coverage/

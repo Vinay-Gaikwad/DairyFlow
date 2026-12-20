@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text } from './localization';
 import * as Network from 'expo-network';
 import { AlertCircle, CheckCircle2, RefreshCw, Wifi, WifiOff } from 'lucide-react-native';
 import type { LocalSyncStatus } from '@dairyflow/database/local-store';

@@ -277,6 +277,9 @@ export function calculateRate(
 ): string {
   const fat = decimal(fatValue, 'FAT');
   const snf = snfValue === null ? null : decimal(snfValue, 'SNF');
+  if (chart.basis !== 'FAT' && snf === null) {
+    throw new DomainValidationError(`${chart.basis === 'SNF' ? 'SNF' : 'FAT and SNF'} values are required by the selected rate chart`);
+  }
 
   const entry = chart.entries.find((candidate) => {
     if (chart.basis === 'FAT') return candidate.fat !== null && new Decimal(candidate.fat).eq(fat);

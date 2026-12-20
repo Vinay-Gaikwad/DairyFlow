@@ -23,11 +23,19 @@ const generatedIds = [
   '00000000-0000-4000-8000-000000000015',
   '00000000-0000-4000-8000-000000000016',
 ];
+const snfChartId = '00000000-0000-4000-8000-000000000017';
+const snfVersionId = '00000000-0000-4000-8000-000000000018';
+const matrixChartId = '00000000-0000-4000-8000-000000000019';
+const matrixVersionId = '00000000-0000-4000-8000-000000000020';
 
-function createDatabase(): DatabaseSync {
+function createDatabase(includeLatestMigration = true): DatabaseSync {
   const database = new DatabaseSync(':memory:');
   database.exec(readFileSync(new URL('../sqlite/001_local_first.sql', import.meta.url), 'utf8'));
   database.exec(readFileSync(new URL('../sqlite/002_operational.sql', import.meta.url), 'utf8'));
+  database.exec(readFileSync(new URL('../sqlite/003_operational.sql', import.meta.url), 'utf8'));
+  if (includeLatestMigration) {
+    database.exec(readFileSync(new URL('../sqlite/004_local_loan_transaction_collection_reference.sql', import.meta.url), 'utf8'));
+  }
   databases.push(database);
   return database;
 }
@@ -78,6 +86,18 @@ function seedStore(
   ) VALUES (?, ?, ?, 'Cow standard', 1, 'FAT', 'COW', '2026-01-01T00:00:00.000Z', NULL, 1, ?)` , [
     chartVersionId, dairyId, chartId, JSON.stringify([{ fat: '3.5', snf: null, rate: '32.125' }]),
   ]);
+  driver.run(`INSERT INTO local_rate_chart_versions (
+    id, dairy_id, rate_chart_id, chart_name, version, basis, milk_type,
+    effective_from, effective_until, active, entries_json
+  ) VALUES (?, ?, ?, 'Cow SNF', 1, 'SNF', 'COW', '2026-01-01T00:00:00.000Z', NULL, 1, ?)`, [
+    snfVersionId, dairyId, snfChartId, JSON.stringify([{ fat: null, snf: '8.5', rate: '30.50' }]),
+  ]);
+  driver.run(`INSERT INTO local_rate_chart_versions (
+    id, dairy_id, rate_chart_id, chart_name, version, basis, milk_type,
+    effective_from, effective_until, active, entries_json
+  ) VALUES (?, ?, ?, 'Cow FAT + SNF', 1, 'FAT_SNF', 'COW', '2026-01-01T00:00:00.000Z', NULL, 1, ?)`, [
+    matrixVersionId, dairyId, matrixChartId, JSON.stringify([{ fat: '3.5', snf: '8.5', rate: '40.75' }]),
+  ]);
   return { database, driver, store };
 }
 
@@ -93,6 +113,7 @@ function input(overrides: Partial<LocalCollectionInput> = {}): LocalCollectionIn
     collectionTime: '05:45',
     shift: 'MORNING' as const,
     milkType: 'COW',
+    rateBasis: 'FAT',
     quantityLiters: '1.25',
     fat: '3.5',
     snf: null,
@@ -110,6 +131,70 @@ afterEach(() => {
 });
 
 describe('LocalDairyStore', () => {
+  it('quotes a collection from the cached rate table without creating a collection or outbox entry', () => {
+    const { database, store } = seedStore();
+
+    expect(store.quoteCollection(input())).toMatchObject({
+      rate: '32.1250',
+      grossAmount: '40.16',
+      netAmount: '40.16',
+      loanRecovery: '0.00',
+      suggestedLoanRecovery: '0.00',
+      rateChartId: chartId,
+      rateChartVersionId: chartVersionId,
+      rateChartVersion: 1,
+      chartName: 'Cow standard',
+    });
+    expect(database.prepare('SELECT COUNT(*) AS count FROM local_collections').get()).toEqual({ count: 0 });
+    expect(database.prepare('SELECT COUNT(*) AS count FROM sync_outbox').get()).toEqual({ count: 0 });
+  });
+
+  it('keeps all three rate bases active and quotes only the selected published basis', () => {
+    const { database, store } = seedStore();
+
+    expect(database.prepare(`SELECT COUNT(*) AS count FROM local_rate_chart_versions
+      WHERE dairy_id = ? AND milk_type = 'COW' AND active = 1`).get(dairyId)).toEqual({ count: 3 });
+    expect(store.quoteCollection(input({ rateBasis: 'SNF', snf: '8.5' }))).toMatchObject({
+      rate: '30.5000', rateChartId: snfChartId, rateChartVersionId: snfVersionId, chartName: 'Cow SNF',
+    });
+    expect(store.quoteCollection(input({ rateBasis: 'FAT_SNF', snf: '8.5' }))).toMatchObject({
+      rate: '40.7500', rateChartId: matrixChartId, rateChartVersionId: matrixVersionId, chartName: 'Cow FAT + SNF',
+    });
+    const saved = store.saveCollection(input({ rateBasis: 'FAT_SNF', snf: '8.5' }));
+    expect(saved).toMatchObject({ rate: '40.7500', rateChartVersion: 1 });
+    expect(database.prepare('SELECT rate_chart_id, rate_chart_version_id FROM local_collections').get()).toEqual({
+      rate_chart_id: matrixChartId, rate_chart_version_id: matrixVersionId,
+    });
+  });
+
+  it('uses the latest published chart for any collection date, regardless of its effective interval', () => {
+    const { database, store } = seedStore();
+    const latestVersionId = generatedIds[6]!;
+    database.prepare(`UPDATE local_rate_chart_versions
+      SET effective_until = '2026-10-10T13:38:32.000Z'
+      WHERE dairy_id = ? AND id = ?`).run(dairyId, chartVersionId);
+    database.prepare(`INSERT INTO local_rate_chart_versions (
+      id, dairy_id, rate_chart_id, chart_name, version, basis, milk_type,
+      effective_from, effective_until, active, entries_json
+    ) VALUES (?, ?, ?, 'Cow standard', 2, 'FAT', 'COW', '2026-10-10T13:38:32.000Z', NULL, 1, ?)`)
+      .run(latestVersionId, dairyId, chartId, JSON.stringify([{ fat: '3.5', snf: null, rate: '35.00' }]));
+
+    expect(store.quoteCollection(input({ collectionDate: '2026-10-01', collectionTime: '05:45' })))
+      .toMatchObject({ rate: '35.0000', rateChartVersionId: latestVersionId, rateChartVersion: 2 });
+    expect(store.quoteCollection(input({ collectionDate: '2026-10-20', collectionTime: '18:30' })))
+      .toMatchObject({ rate: '35.0000', rateChartVersionId: latestVersionId, rateChartVersion: 2 });
+  });
+
+  it('does not let an older dual-type cache permit Buffalo collection for a Cow customer', () => {
+    const { database, store } = seedStore();
+    database.prepare('UPDATE local_customers SET milk_types_json = ? WHERE dairy_id = ? AND id = ?')
+      .run('["COW","BUFFALO"]', dairyId, customerId);
+
+    expect(() => store.quoteCollection(input({
+      milkType: 'BUFFALO',
+    }))).toThrow('Milk type does not match this customer');
+  });
+
   it('saves a calculated collection, unique receipt and outbox operation in one local transaction', () => {
     const { database, store } = seedStore();
     const saved = store.saveCollection(input());
@@ -198,7 +283,7 @@ describe('LocalDairyStore', () => {
     expect(saved.netAmount).toBe('-19.84');
     expect(database.prepare('SELECT amount FROM local_loan_transactions').get()).toEqual({ amount: '-60.00' });
 
-    expect(() => store.saveCollection(input({ role: 'OPERATOR', loanRecoveryOverride: '10.00' }))).toThrow(/owner or manager/);
+    expect(() => store.saveCollection(input({ role: 'OPERATOR', collectionDate: '2026-10-02', loanRecoveryOverride: '10.00' }))).toThrow(/owner or manager/);
     expect(database.prepare('SELECT COUNT(*) AS count FROM local_collections').get()).toEqual({ count: 1 });
   });
 
@@ -223,6 +308,61 @@ describe('LocalDairyStore', () => {
       { kind: 'MANUAL_PAYMENT', amount: '-250.00', note: 'Cash repayment' },
       { kind: 'CREATED', amount: '0.00' },
     ]);
+  });
+
+  it('keeps synced loan ledger rows when their collection is not cached on this device', () => {
+    const { database, driver, store } = seedStore();
+    driver.run(`INSERT INTO local_loans (
+      id, dairy_id, customer_id, loan_code, principal_amount, reduction_per_collection,
+      started_on, due_on, status, created_at, version
+    ) VALUES (?, ?, ?, 'L-003', '5000.00', '100.00', '2026-09-01', NULL, 'ACTIVE', '2026-09-01T00:00:00.000Z', 1)`, [loanId, dairyId, customerId]);
+
+    store.upsertLoanTransactions([{
+      id: generatedIds[0]!, dairyId, loanId, collectionId: '00000000-0000-4000-8000-000000000099',
+      idempotencyKey: generatedIds[1]!, kind: 'COLLECTION_RECOVERY', amount: '-100.00',
+      note: null, createdBy: userId, createdAt: '2026-09-02T05:00:00.000Z',
+    }]);
+
+    expect(database.prepare('SELECT collection_id, amount FROM local_loan_transactions').get()).toEqual({
+      collection_id: '00000000-0000-4000-8000-000000000099',
+      amount: '-100.00',
+    });
+    expect(store.listLoans()[0]).toMatchObject({ outstanding: '4900.00' });
+  });
+
+  it('migrates existing loan ledger rows and then accepts remote collection references', () => {
+    const database = createDatabase(false);
+    const driver = driverFor(database);
+    driver.run(`INSERT INTO local_customers (id, dairy_id, customer_code, name, milk_type, active, version, updated_at)
+      VALUES (?, ?, '001', 'Anita Rao', 'COW', 1, 1, '2026-09-01T00:00:00.000Z')`, [customerId, dairyId]);
+    driver.run(`INSERT INTO local_loans (
+      id, dairy_id, customer_id, loan_code, principal_amount, reduction_per_collection,
+      started_on, status, created_at
+    ) VALUES (?, ?, ?, 'L-004', '5000.00', '100.00', '2026-09-01', 'ACTIVE', '2026-09-01T00:00:00.000Z')`, [loanId, dairyId, customerId]);
+    driver.run(`INSERT INTO local_loan_transactions (
+      id, dairy_id, loan_id, collection_id, idempotency_key, kind, amount, note, created_by, created_at
+    ) VALUES (?, ?, ?, NULL, ?, 'CREATED', '0.00', 'Loan issued', ?, '2026-09-01T00:00:00.000Z')`, [generatedIds[0]!, dairyId, loanId, generatedIds[1]!, userId]);
+
+    database.exec(readFileSync(new URL('../sqlite/004_local_loan_transaction_collection_reference.sql', import.meta.url), 'utf8'));
+    const store = new LocalDairyStore(driver, { dairyId, userId, deviceId, role: 'OWNER' }, () => generatedIds[2]!);
+    expect(database.prepare('SELECT COUNT(*) AS count FROM local_loan_transactions').get()).toEqual({ count: 1 });
+    store.upsertLoanTransactions([
+      {
+        id: generatedIds[0]!, dairyId, loanId, collectionId: null,
+        idempotencyKey: generatedIds[1]!, kind: 'CREATED', amount: '0.00',
+        note: 'Loan issued', createdBy: userId, createdAt: '2026-09-01T00:00:00.000Z',
+      },
+      {
+        id: generatedIds[3]!, dairyId, loanId, collectionId: '00000000-0000-4000-8000-000000000099',
+        idempotencyKey: generatedIds[4]!, kind: 'COLLECTION_RECOVERY', amount: '-100.00',
+        note: null, createdBy: userId, createdAt: '2026-09-02T05:00:00.000Z',
+      },
+    ]);
+
+    expect(database.prepare('SELECT COUNT(*) AS count FROM local_loan_transactions').get()).toEqual({ count: 2 });
+    expect(database.prepare('SELECT collection_id FROM local_loan_transactions WHERE id = ?').get(generatedIds[3]!)).toEqual({
+      collection_id: '00000000-0000-4000-8000-000000000099',
+    });
   });
 
   it('claims due outbox work once and records a successful server acknowledgement', async () => {
@@ -285,7 +425,8 @@ describe('LocalDairyStore', () => {
     const collectionCount = 1_000;
     for (let index = 0; index < collectionCount; index += 1) {
       const draftId = `00000000-0000-4000-8000-${String(10_000 + index).padStart(12, '0')}`;
-      store.saveCollection(input({ draftId }));
+      const collectionDate = new Date(Date.UTC(2026, 9, 1 + index, 12)).toISOString().slice(0, 10);
+      store.saveCollection(input({ draftId, collectionDate }));
     }
 
     const identities = database.prepare(`
@@ -345,13 +486,13 @@ describe('LocalDairyStore', () => {
       basis: 'FAT', milkType: 'COW', effectiveFrom: '2026-09-29T00:00:00.000Z',
       effectiveUntil: null, active: true, entries: [{ fat: '3.5', snf: null, rate: '34.00' }],
     }]);
-    expect(store.listRateChartVersions()).toEqual([{
+    expect(store.listRateChartVersions()).toContainEqual({
       id: chartVersionId, dairyId, chartId, chartName: 'Cow Standard', version: 2,
       basis: 'FAT', milkType: 'COW', effectiveFrom: '2026-09-29T00:00:00.000Z',
       effectiveUntil: null, active: true, entries: [{ fat: '3.5', snf: null, rate: '34.00' }],
-    }]);
+    });
     store.upsertRateChartVersions([]);
-    expect(store.listRateChartVersions()).toMatchObject([{ active: false }]);
+    expect(store.listRateChartVersions().filter((version) => version.active)).toHaveLength(0);
   });
 
   it('persists only supported navigation pages per dairy user', () => {

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, Download, LoaderCircle, Printer, Search, X } from 'lucide-react';
-import { formatInr } from '@dairyflow/utils';
+import { displayReceiptNumber, formatInr } from '@dairyflow/utils';
+import { sumMoney } from '@dairyflow/domain';
 import type { DairySession } from '@dairyflow/shared';
 import type { SavedLocalCollection } from '@dairyflow/database';
 import type { DailyReceiptModel } from '@dairyflow/printing';
@@ -14,7 +15,9 @@ const pageSize = 100;
 export function CollectionRecords({ session }: { session: DairySession }) {
   const queryClient = useQueryClient();
   const [rows, setRows] = useState<readonly SavedLocalCollection[]>([]);
-  const [query, setQuery] = useState('');
+  const [searchBy, setSearchBy] = useState<'customer' | 'date'>('customer');
+  const [customerCodeQuery, setCustomerCodeQuery] = useState('');
+  const [dateQuery, setDateQuery] = useState('');
   const [selected, setSelected] = useState<SavedLocalCollection | null>(null);
   const [offset, setOffset] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -29,7 +32,8 @@ export function CollectionRecords({ session }: { session: DairySession }) {
     setLoading(true);
     setError('');
     try {
-      const result = await window.dairyFlow.local.listCollections(pageSize, 0);
+      const filters = searchBy === 'customer' ? { customerCode: customerCodeQuery } : { collectionDate: dateQuery };
+      const result = await window.dairyFlow.local.listCollections(pageSize, 0, filters);
       setRows(result);
       setOffset(result.length);
       setHasMore(result.length === pageSize);
@@ -40,19 +44,25 @@ export function CollectionRecords({ session }: { session: DairySession }) {
     }
   };
 
-  useEffect(() => { void loadFirstPage(); }, []);
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadFirstPage(), 120);
+    return () => window.clearTimeout(timer);
+  }, [searchBy, customerCodeQuery, dateQuery]);
 
-  const visible = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    if (!term) return rows;
-    return rows.filter((row) => [row.receiptNumber, row.customerCode, row.customerName, row.collectionDate].some((value) => value.toLowerCase().includes(term)));
-  }, [query, rows]);
+  useEffect(() => {
+    const refresh = () => { void loadFirstPage(); };
+    window.addEventListener('dairyflow:data-changed', refresh);
+    return () => window.removeEventListener('dairyflow:data-changed', refresh);
+  }, [searchBy, customerCodeQuery, dateQuery]);
+
+  const visible = rows;
 
   const loadMore = async () => {
     if (loading || !hasMore) return;
     setLoading(true);
     try {
-      const nextRows = await window.dairyFlow.local.listCollections(pageSize, offset);
+      const filters = searchBy === 'customer' ? { customerCode: customerCodeQuery } : { collectionDate: dateQuery };
+      const nextRows = await window.dairyFlow.local.listCollections(pageSize, offset, filters);
       setRows((current) => [...current, ...nextRows]);
       setOffset((current) => current + nextRows.length);
       setHasMore(nextRows.length === pageSize);
@@ -68,7 +78,7 @@ export function CollectionRecords({ session }: { session: DairySession }) {
     dairyCode: session.dairyCode,
     date: selected.collectionDate.split('-').reverse().join('/'),
     time: selected.collectionTime,
-    receiptNumber: selected.receiptNumber,
+    receiptNumber: displayReceiptNumber(selected.receiptNumber),
     customerCode: selected.customerCode,
     customerName: selected.customerName,
     shift: selected.shift === 'MORNING' ? 'Morning' : 'Evening',
@@ -79,8 +89,8 @@ export function CollectionRecords({ session }: { session: DairySession }) {
     clr: selected.clr,
     rate: selected.rate,
     grossAmount: selected.grossAmount,
-    reduction: selected.reduction,
-    loanRecovery: selected.loanRecovery,
+    reduction: sumMoney([selected.reduction, selected.loanRecovery]),
+    loanRecovery: '0.00',
     bonus: selected.bonus,
     netAmount: selected.netAmount,
     footerMessage: session.dairyFooterMessage || 'Thank you',
@@ -124,6 +134,7 @@ export function CollectionRecords({ session }: { session: DairySession }) {
       setVoidReason('');
       setPrintMessage('Collection voided and audited on the server. Any affected draft statement was refreshed.');
       await queryClient.invalidateQueries({ queryKey: ['dashboard', session.dairyId] });
+      window.dispatchEvent(new Event('dairyflow:data-changed'));
     } catch (reasonError) {
       setError(reasonError instanceof Error ? reasonError.message : 'The collection could not be voided.');
     } finally { setVoiding(false); }
@@ -131,14 +142,21 @@ export function CollectionRecords({ session }: { session: DairySession }) {
 
   return (
     <section className="module-page">
-      <div className="collection-page-heading"><div><div className="eyebrow">MILK OPERATIONS</div><h1>Collection records</h1><p>Recent local receipts, including entries waiting to sync.</p></div><label className="module-search wide-search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search receipt, customer or date" aria-label="Search collection records" /></label></div>
+      <div className="collection-page-heading"><div><div className="eyebrow">MILK OPERATIONS</div><h1>Collection records</h1><p>Find saved collections by customer number or collection date.</p></div><div className="record-search-controls"><label className="field-label">Search by<select value={searchBy} onChange={(event) => setSearchBy(event.target.value as 'customer' | 'date')}><option value="customer">Customer number</option><option value="date">Date</option></select></label>{searchBy === 'customer' ? <label className="module-search wide-search"><Search size={15} /><input value={customerCodeQuery} onChange={(event) => setCustomerCodeQuery(event.target.value)} placeholder="Customer number" aria-label="Search by customer number" /></label> : <label className="field-label">Collection date<input type="date" value={dateQuery} onChange={(event) => setDateQuery(event.target.value)} /></label>}<button className="secondary-button" onClick={() => void loadFirstPage()} disabled={loading}><Search size={14} /> Search</button></div></div>
       {error && <div className="inline-error" role="alert"><AlertCircle size={15} />{error}</div>}
       <section className="panel module-panel">
-        <div className="panel-heading"><div><h2>Daily collection records</h2><p>{rows.length} local entries loaded</p></div><span className={`save-state ${navigator.onLine ? 'network-on' : 'network-off'}`}><span />{navigator.onLine ? 'Device status current' : 'Offline records'}</span></div>
-        {loading && rows.length === 0 ? <div className="collection-loading"><LoaderCircle className="spin" size={19} /> Loading local records…</div> : visible.length ? <div className="module-table-wrap"><table className="module-table collection-records-table"><thead><tr><th>Date / time</th><th>Receipt</th><th>Customer</th><th>Shift</th><th>Milk</th><th>Qty</th><th>FAT</th><th>Rate</th><th>Net</th><th>Sync</th><th /></tr></thead><tbody>{visible.map((row) => <tr key={row.id}><td>{row.collectionDate.split('-').reverse().join('/')}<small>{row.collectionTime}</small></td><td className="customer-code-cell">{row.receiptNumber}</td><td>{row.customerCode}<small>{row.customerName}</small></td><td>{row.shift === 'MORNING' ? 'Morning' : 'Evening'}</td><td>{row.milkType}</td><td>{row.quantityLiters} L</td><td>{row.fat}</td><td>₹{row.rate}</td><td className="amount-cell">{formatInr(row.netAmount)}</td><td><span className={`status-pill ${row.voidedAt ? 'bad' : row.syncStatus === 'SYNCED' ? 'good' : row.syncStatus === 'CONFLICT' || row.syncStatus === 'FAILED' ? 'bad' : 'pending'}`}>{row.voidedAt ? 'VOIDED' : row.syncStatus}</span></td><td><button className="table-action" onClick={() => { setSelected(row); setVoidReason(''); setPrintMessage(''); setError(''); }} aria-label={`View and print receipt ${row.receiptNumber}`}><Printer size={15} /></button></td></tr>)}</tbody></table></div> : <div className="empty-state"><span className="empty-icon"><Search size={19} /></span><strong>{query ? 'No matching records' : 'No collection records yet'}</strong><p>{query ? 'Try searching by receipt number, customer code, name or date.' : 'Collections saved on this device will appear here.'}</p></div>}
+        <div className="panel-heading"><div><h2>Daily collection records</h2><p>{rows.length} local entries loaded</p></div></div>
+        {loading && rows.length === 0 ? <div className="collection-loading"><LoaderCircle className="spin" size={19} /> Loading local records…</div> : visible.length ? <div className="module-table-wrap"><table className="module-table collection-records-table"><thead><tr><th>Date / time</th><th>Receipt</th><th>Customer</th><th>Shift</th><th>Milk</th><th>Qty</th><th>FAT</th><th>Rate</th><th>Net</th><th /></tr></thead><tbody>{visible.map((row) => <tr key={row.id}><td>{row.collectionDate.split('-').reverse().join('/')}<small>{displayCollectionTime(row.collectionTime)}</small></td><td className="customer-code-cell">{displayReceiptNumber(row.receiptNumber)}</td><td>{row.customerCode}<small>{row.customerName}</small></td><td>{row.shift === 'MORNING' ? 'Morning' : 'Evening'}</td><td>{row.milkType}</td><td>{row.quantityLiters} L</td><td>{row.fat}</td><td>₹{row.rate}</td><td className="amount-cell">{formatInr(row.netAmount)}</td><td><button className="table-action" onClick={() => { setSelected(row); setVoidReason(''); setPrintMessage(''); setError(''); }} aria-label={`View and print receipt ${displayReceiptNumber(row.receiptNumber)}`}><Printer size={15} /></button></td></tr>)}</tbody></table></div> : <div className="empty-state"><span className="empty-icon"><Search size={19} /></span><strong>{customerCodeQuery || dateQuery ? 'No matching records' : 'No collection records yet'}</strong><p>{customerCodeQuery || dateQuery ? 'Try another customer number or collection date.' : 'Collections saved on this device will appear here.'}</p></div>}
         {hasMore && <div className="pagination-row"><span>Showing {rows.length} recent records</span><button className="secondary-button" onClick={() => void loadMore()} disabled={loading}>{loading ? 'Loading…' : 'Load more'}</button></div>}
       </section>
-      {selected && model && <div className="receipt-dialog" role="dialog" aria-modal="true" aria-label="Collection receipt"><div className="receipt-dialog-card"><div className="receipt-dialog-head"><div><h2>{selected.voidedAt ? 'Voided collection receipt' : 'Collection receipt'}</h2><p>{selected.receiptNumber}</p></div><button className="icon-button" onClick={() => setSelected(null)} aria-label="Close receipt"><X size={17} /></button></div><div className="receipt-dialog-body"><iframe title="2 inch by 2 inch receipt preview" className="receipt-preview" sandbox="" srcDoc={renderDailyReceiptHtml(model)} /><div className="receipt-summary"><span>Customer<strong>{selected.customerName}</strong></span><span>Net payable<strong>{formatInr(selected.netAmount)}</strong></span><span>Record status<strong className="sync-pending-label">{selected.voidedAt ? 'VOIDED' : selected.syncStatus}</strong></span></div></div>{canVoid && !selected.voidedAt && <div className="collection-void-controls"><label className="field-label">Void reason<textarea rows={2} maxLength={500} value={voidReason} onChange={(event) => setVoidReason(event.target.value)} placeholder="Explain why this collection should be voided" disabled={voiding || selected.syncStatus !== 'SYNCED'} /></label><div className="module-dialog-actions"><span className="muted-copy">Only synced records can be voided. Finalized bills are protected.</span><button className="danger-button" onClick={() => void voidCollection()} disabled={voiding || selected.syncStatus !== 'SYNCED' || !navigator.onLine}>{voiding ? <LoaderCircle className="spin" size={15} /> : null}{voiding ? 'Voiding…' : 'Void collection'}</button></div></div>}<div className="receipt-dialog-actions"><button className="secondary-button" onClick={() => setSelected(null)}>Close</button><button className="secondary-button" disabled={Boolean(selected.voidedAt)} onClick={() => void exportPdf()}><Download size={15} /> Save PDF</button><button className="primary-button" disabled={Boolean(selected.voidedAt)} onClick={() => void print()}><Printer size={16} /> Print receipt</button></div>{printMessage && <div className="receipt-print-message">{printMessage}</div>}</div></div>}
+      {selected && model && <div className="receipt-dialog" role="dialog" aria-modal="true" aria-label="Collection receipt"><div className="receipt-dialog-card"><div className="receipt-dialog-head"><div><h2>{selected.voidedAt ? 'Voided collection receipt' : 'Collection receipt'}</h2><p>{displayReceiptNumber(selected.receiptNumber)}</p></div><button className="icon-button" onClick={() => setSelected(null)} aria-label="Close receipt"><X size={17} /></button></div><div className="receipt-dialog-body"><iframe title="79 by 150 millimeter receipt preview" className="receipt-preview" sandbox="" srcDoc={renderDailyReceiptHtml(model)} /><div className="receipt-summary"><span>Customer<strong>{selected.customerName}</strong></span><span>Net payable<strong>{formatInr(selected.netAmount)}</strong></span></div></div>{canVoid && !selected.voidedAt && <div className="collection-void-controls"><label className="field-label">Void reason<textarea rows={2} maxLength={500} value={voidReason} onChange={(event) => setVoidReason(event.target.value)} placeholder="Explain why this collection should be voided" disabled={voiding || selected.syncStatus !== 'SYNCED'} /></label><div className="module-dialog-actions"><span className="muted-copy">Only synced records can be voided. Finalized bills are protected.</span><button className="danger-button" onClick={() => void voidCollection()} disabled={voiding || selected.syncStatus !== 'SYNCED' || !navigator.onLine}>{voiding ? <LoaderCircle className="spin" size={15} /> : null}{voiding ? 'Voiding…' : 'Void collection'}</button></div></div>}<div className="receipt-dialog-actions"><button className="secondary-button" onClick={() => setSelected(null)}>Close</button><button className="secondary-button" disabled={Boolean(selected.voidedAt)} onClick={() => void exportPdf()}><Download size={15} /> Save PDF</button><button className="primary-button" disabled={Boolean(selected.voidedAt)} onClick={() => void print()}><Printer size={16} /> Print receipt</button></div>{printMessage && <div className="receipt-print-message">{printMessage}</div>}</div></div>}
     </section>
   );
+}
+
+function displayCollectionTime(value: string): string {
+  const [hourText = '00', minute = '00'] = value.split(':');
+  const hour = Number(hourText);
+  if (hour < 0 || hour > 23) return value;
+  return `${String(hour % 12 || 12).padStart(2, '0')}:${minute} ${hour < 12 ? 'AM' : 'PM'}`;
 }

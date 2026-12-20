@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text, LocalizedInput as TextInput } from './localization';
 import * as Network from 'expo-network';
 import * as Crypto from 'expo-crypto';
 import { AlertCircle, ArrowDownLeft, Check, Clock3, HandCoins, Plus, RefreshCw, Search, X } from 'lucide-react-native';
 import { sumMoney } from '@dairyflow/domain';
+import * as Print from 'expo-print';
+import { renderLoanStatusHtml, type LoanStatusPdfModel } from '@dairyflow/printing';
 import type { LocalCustomerSearchResult, LocalLoanLedgerEntry, LocalLoanRecord, LoanSnapshot, LoanTransactionSnapshot } from '@dairyflow/database/local-store';
 import type { DairySession } from '@dairyflow/shared';
-import { dairyLocalDate, formatInr } from '@dairyflow/utils';
+import { dairyLocalDate, formatDairyDateTime, formatInr } from '@dairyflow/utils';
 import { customerLoanCreateSchema, customerLoanPaymentSchema } from '@dairyflow/validation';
 import { getMobileStore } from './mobile-store';
 import { supabase } from './supabase';
@@ -26,6 +29,14 @@ const emptyForm = (timezone: string): LoanForm => ({
   startedOn: dairyLocalDate(new Date(), timezone), dueOn: '', notes: '',
 });
 const pageSize = 500;
+
+function projectEndDate(startDate: string, outstanding: string, perCollection: string): string | null {
+  const balance = Number(outstanding); const deduction = Number(perCollection);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !Number.isFinite(balance) || !Number.isFinite(deduction) || balance <= 0 || deduction <= 0) return null;
+  const days = Math.max(1, Math.ceil(Math.ceil(balance / deduction) / 2));
+  const finish = new Date(`${startDate}T12:00:00`); finish.setDate(finish.getDate() + days - 1);
+  return `${finish.getFullYear()}-${String(finish.getMonth() + 1).padStart(2, '0')}-${String(finish.getDate()).padStart(2, '0')}`;
+}
 
 export function MobileLoans({ session }: { session: DairySession }) {
   const timezone = session.dairyTimezone ?? 'Asia/Kolkata';
@@ -119,22 +130,24 @@ export function MobileLoans({ session }: { session: DairySession }) {
 
   const visibleLoans = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
-    return term ? loans.filter((loan) => [loan.loanCode, loan.customerCode, loan.customerName, loan.mobile ?? '']
-      .some((value) => value.toLocaleLowerCase().includes(term))) : loans;
+    return term ? loans.filter((loan) => loan.customerCode.toLocaleLowerCase().includes(term)) : loans;
   }, [loans, search]);
   const customerMatches = useMemo(() => {
     const term = customerSearch.trim().toLocaleLowerCase();
-    if (!term) return customers.slice(0, 12);
-    return customers.filter((customer) => [customer.customer_code, customer.name, customer.mobile ?? '']
-      .some((value) => value.toLocaleLowerCase().includes(term))).slice(0, 12);
+    if (!term) return [];
+    return customers.filter((customer) => customer.customer_code.toLocaleLowerCase().includes(term)).slice(0, 12);
   }, [customerSearch, customers]);
+  const selectedCustomer = customers.find((customer) => customer.id === form.customerId);
+  const selectedHasOpenLoan = Boolean(selectedCustomer && loans.some((loan) => loan.customerId === selectedCustomer.id && ['ACTIVE', 'PAUSED'].includes(loan.status)));
+  const estimatedEndOn = projectEndDate(form.startedOn, form.principalAmount, form.reductionPerCollection);
   const outstanding = useMemo(() => sumMoney(loans
     .filter((loan) => loan.status === 'ACTIVE' || loan.status === 'PAUSED').map((loan) => loan.outstanding)), [loans]);
   const activeCount = loans.filter((loan) => loan.status === 'ACTIVE').length;
 
   const createLoan = async () => {
     setError(''); setMessage('');
-    const parsed = customerLoanCreateSchema.safeParse({ ...form, dueOn: form.dueOn || null });
+    if (selectedHasOpenLoan) { setError('This customer already has an unfinished reduction. Complete it before creating another.'); return; }
+    const parsed = customerLoanCreateSchema.safeParse({ ...form, dueOn: estimatedEndOn });
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Check the loan details.'); return; }
     const network = await Network.getNetworkStateAsync().catch(() => null);
     const connected = Boolean(network?.isConnected && network.isInternetReachable !== false);
@@ -231,37 +244,62 @@ export function MobileLoans({ session }: { session: DairySession }) {
     catch { setError('The local loan ledger could not be opened.'); }
   };
 
+  const printLoan = async (loan: LocalLoanRecord) => {
+    setBusy(true); setError('');
+    try {
+      const entries = getMobileStore().listLoanLedger(loan.id, 500);
+      const today = dairyLocalDate(new Date(), timezone);
+      const start = loan.startedOn > today ? loan.startedOn : today;
+      const estimated = projectEndDate(start, loan.outstanding, loan.reductionPerCollection);
+      const model: LoanStatusPdfModel = {
+        dairyName: session.dairyName, dairyCode: session.dairyCode, loanCode: loan.loanCode,
+        customerCode: loan.customerCode, customerName: loan.customerName, mobile: loan.mobile,
+        principalAmount: loan.principalAmount, outstanding: loan.outstanding,
+        reductionPerCollection: loan.reductionPerCollection, startedOn: displayDate(loan.startedOn),
+        estimatedEndOn: estimated ? displayDate(estimated) : null, status: loan.status,
+        generatedAt: formatDairyDateTime(new Date(), timezone),
+        entries: entries.map((entry) => ({ kind: ledgerTitle(entry.kind),
+          date: new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone }).format(new Date(entry.createdAt)),
+          amount: entry.amount, note: entry.note })),
+      };
+      await Print.printAsync({ html: renderLoanStatusHtml(model) });
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'The reduction status PDF could not be opened.'); }
+    finally { setBusy(false); }
+  };
+
   return <View style={styles.panel}>
-    <View style={styles.heading}><View style={styles.headingText}><Text style={styles.title}>Loans</Text><Text style={styles.subtitle}>Outstanding balances come from principal and the audited transaction ledger.</Text></View><Pressable accessibilityLabel="Refresh loan ledger" disabled={loading || busy} onPress={() => void load()} style={styles.refresh}><RefreshCw color="#425ff0" size={17} /></Pressable></View>
+    <View style={styles.heading}><View style={styles.headingText}><Text style={styles.title}>Reduction</Text><Text style={styles.subtitle}>Customer deductions, repayments and remaining balances.</Text></View><Pressable accessibilityLabel="Refresh reduction ledger" disabled={loading || busy} onPress={() => void load()} style={styles.refresh}><RefreshCw color="#425ff0" size={17} /></Pressable></View>
     <View style={styles.connection}><View style={[styles.dot, online ? styles.onlineDot : styles.offlineDot]} /><Text style={styles.connectionText}>{online ? 'Internet available' : 'Offline · using this phone’s saved loan ledger'}</Text></View>
     <View style={styles.metrics}><Metric label="Outstanding" value={formatInr(outstanding)} /><Metric label="Active loans" value={String(activeCount)} /><Metric label="Accounts" value={String(loans.length)} /></View>
     {error ? <View style={styles.error}><AlertCircle color="#ad4b4b" size={16} /><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text></View> : null}
     {message ? <Text accessibilityLiveRegion="polite" style={styles.success}>{message}</Text> : null}
-    {canManage ? <Pressable onPress={() => { setShowCreate((value) => !value); setError(''); setMessage(''); setForm(emptyForm(timezone)); setCustomerSearch(''); }} style={styles.createButton}><Plus color="#fff" size={16} /><Text style={styles.createText}>{showCreate ? 'Close new loan form' : 'New loan'}</Text></Pressable> : null}
+    {canManage ? <Pressable onPress={() => { const nextCode = String(loans.reduce((max, loan) => /^\d+$/.test(loan.loanCode) ? Math.max(max, Number(loan.loanCode)) : max, 0) + 1); setShowCreate((value) => !value); setError(''); setMessage(''); setForm({ ...emptyForm(timezone), loanCode: nextCode }); setCustomerSearch(''); }} style={styles.createButton}><Plus color="#fff" size={16} /><Text style={styles.createText}>{showCreate ? 'Close new reduction form' : 'New reduction'}</Text></Pressable> : null}
     {showCreate && canManage ? <View style={styles.form}>
-      <Text style={styles.sectionTitle}>Create loan</Text>
-      <Field label="Find active customer" value={customerSearch} onChangeText={(value) => { setCustomerSearch(value); setForm((current) => ({ ...current, customerId: '' })); }} placeholder="Code, name or mobile" />
+      <Text style={styles.sectionTitle}>Create reduction</Text>
+      <Field label="Find active customer by number" value={customerSearch} onChangeText={(value) => { setCustomerSearch(value.replace(/\D/g, '')); setForm((current) => ({ ...current, customerId: '' })); }} placeholder="Customer number" keyboardType="decimal-pad" />
       {!form.customerId && customerMatches.slice(0, 8).map((customer) => <Pressable key={customer.id} onPress={() => { setForm((current) => ({ ...current, customerId: customer.id })); setCustomerSearch(`${customer.customer_code} · ${customer.name}`); }} style={styles.customerOption}><Text style={styles.code}>{customer.customer_code}</Text><Text style={styles.customerName}>{customer.name}</Text><Text style={styles.meta}>{customer.milk_type}</Text></Pressable>)}
       {form.customerId ? <Text style={styles.selectedCustomer}>Customer selected · {customerSearch}</Text> : null}
-      <Field label="Loan code" value={form.loanCode} onChangeText={(value) => setForm((current) => ({ ...current, loanCode: value.toUpperCase() }))} placeholder="e.g. LN-001" autoCapitalize="characters" />
+      <Field label="Reduction code · assigned automatically" value={form.loanCode} onChangeText={() => undefined} placeholder="1" editable={false} />
       <Field label="Principal amount" value={form.principalAmount} onChangeText={(value) => setForm((current) => ({ ...current, principalAmount: value }))} placeholder="5000.00" keyboardType="decimal-pad" />
       <Field label="Deduction per collection" value={form.reductionPerCollection} onChangeText={(value) => setForm((current) => ({ ...current, reductionPerCollection: value }))} placeholder="100.00" keyboardType="decimal-pad" />
       <Field label="Start date · YYYY-MM-DD" value={form.startedOn} onChangeText={(value) => setForm((current) => ({ ...current, startedOn: value }))} placeholder="YYYY-MM-DD" />
-      <Field label="Due date · optional" value={form.dueOn} onChangeText={(value) => setForm((current) => ({ ...current, dueOn: value }))} placeholder="YYYY-MM-DD" />
+      <Field label="Estimated end date · two deductions per day" value={estimatedEndOn ? displayDate(estimatedEndOn) : ''} onChangeText={() => undefined} placeholder="Enter principal and deduction" editable={false} />
+      {selectedHasOpenLoan ? <Text style={styles.errorText}>This customer already has an unfinished reduction.</Text> : null}
       <Field label="Notes · optional" value={form.notes} onChangeText={(value) => setForm((current) => ({ ...current, notes: value }))} placeholder="Loan details" maxLength={500} />
-      <Text style={styles.formHint}>Loan creation requires a connection. Principal and repayments are recorded through the dairy’s audited ledger.</Text>
-      <Pressable disabled={busy || !form.customerId} onPress={() => void createLoan()} style={[styles.actionButton, (busy || !form.customerId) && styles.disabled]}><Text style={styles.actionText}>{busy ? 'Saving…' : 'Create loan'}</Text>{busy ? <ActivityIndicator color="#fff" size="small" /> : null}</Pressable>
+      <Text style={styles.formHint}>New reductions need an internet connection. Every repayment and collection deduction appears in the audited ledger.</Text>
+      <Pressable disabled={busy || !form.customerId || selectedHasOpenLoan} onPress={() => void createLoan()} style={[styles.actionButton, (busy || !form.customerId || selectedHasOpenLoan) && styles.disabled]}><Text style={styles.actionText}>{busy ? 'Saving…' : 'Create reduction'}</Text>{busy ? <ActivityIndicator color="#fff" size="small" /> : null}</Pressable>
     </View> : null}
-    <View style={styles.search}><Search color="#8793a6" size={15} /><TextInput accessibilityLabel="Search loans" value={search} onChangeText={setSearch} placeholder="Loan code, customer or code" placeholderTextColor="#aab3c1" style={styles.searchInput} /></View>
+    <View style={styles.search}><Search color="#8793a6" size={15} /><TextInput accessibilityLabel="Search reductions by customer number" value={search} onChangeText={(value) => setSearch(value.replace(/\D/g, ''))} placeholder="Customer number" placeholderTextColor="#aab3c1" keyboardType="numeric" style={styles.searchInput} /></View>
     {loading && loans.length === 0 ? <View style={styles.loading}><ActivityIndicator color="#425ff0" /><Text style={styles.subtitle}>Loading saved loan ledger…</Text></View> : visibleLoans.length ? visibleLoans.map((loan) => {
       const isLedgerOpen = ledgerLoanId === loan.id;
       const isPaymentOpen = paymentLoanId === loan.id;
       return <View key={loan.id} style={styles.loanCard}>
         <View style={styles.loanTop}><View style={styles.loanIdentity}><Text style={styles.loanCode}>{loan.loanCode}</Text><Text style={styles.customerName}>{loan.customerName} · {loan.customerCode}</Text></View><Text style={[styles.status, loan.status === 'ACTIVE' ? styles.activeStatus : loan.status === 'PAUSED' ? styles.pausedStatus : styles.closedStatus]}>{loan.status}</Text></View>
         <View style={styles.amountRow}><View><Text style={styles.meta}>Outstanding</Text><Text style={styles.balance}>{formatInr(loan.outstanding)}</Text></View><View style={styles.amountRight}><Text style={styles.meta}>Principal {formatInr(loan.principalAmount)}</Text><Text style={styles.meta}>Deduct {formatInr(loan.reductionPerCollection)} / collection</Text></View></View>
-        <Text style={styles.meta}>Started {displayDate(loan.startedOn)} · {loan.dueOn ? `Due ${displayDate(loan.dueOn)}` : 'No due date'}</Text>
+        <Text style={styles.meta}>Started {displayDate(loan.startedOn)} · Estimated end {projectEndDate(loan.startedOn > dairyLocalDate(new Date(), timezone) ? loan.startedOn : dairyLocalDate(new Date(), timezone), loan.outstanding, loan.reductionPerCollection) ? displayDate(projectEndDate(loan.startedOn > dairyLocalDate(new Date(), timezone) ? loan.startedOn : dairyLocalDate(new Date(), timezone), loan.outstanding, loan.reductionPerCollection)!) : '—'}</Text>
         <View style={styles.actions}>
           <Pressable onPress={() => isLedgerOpen ? setLedgerLoanId('') : openLedger(loan)} style={styles.secondaryAction}><HandCoins color="#405dec" size={14} /><Text style={styles.secondaryText}>{isLedgerOpen ? 'Hide ledger' : 'View ledger'}</Text></Pressable>
+          <Pressable disabled={busy} onPress={() => void printLoan(loan)} style={[styles.secondaryAction, busy && styles.disabled]}><Text style={styles.secondaryText}>Print status PDF</Text></Pressable>
           {canManage && (loan.status === 'ACTIVE' || loan.status === 'PAUSED') ? <>
             <Pressable disabled={busy || !online} onPress={() => { setPaymentLoanId(isPaymentOpen ? '' : loan.id); setLedgerLoanId(''); setError(''); setPayment({ amount: '', note: '' }); }} style={[styles.secondaryAction, (busy || !online) && styles.disabled]}><ArrowDownLeft color="#405dec" size={14} /><Text style={styles.secondaryText}>Repay</Text></Pressable>
             <Pressable disabled={busy || !online} onPress={() => void changeStatus(loan, loan.status === 'ACTIVE' ? 'PAUSED' : 'ACTIVE')} style={[styles.secondaryAction, (busy || !online) && styles.disabled]}>{loan.status === 'ACTIVE' ? <Clock3 color="#405dec" size={14} /> : <Check color="#405dec" size={14} />}<Text style={styles.secondaryText}>{loan.status === 'ACTIVE' ? 'Pause' : 'Resume'}</Text></Pressable>
@@ -276,11 +314,11 @@ export function MobileLoans({ session }: { session: DairySession }) {
   </View>;
 }
 
-function Field({ label, value, onChangeText, placeholder, keyboardType = 'default', autoCapitalize = 'none', maxLength = 64 }: {
+function Field({ label, value, onChangeText, placeholder, keyboardType = 'default', autoCapitalize = 'none', maxLength = 64, editable = true }: {
   label: string; value: string; onChangeText: (value: string) => void; placeholder: string;
-  keyboardType?: 'default' | 'decimal-pad'; autoCapitalize?: 'none' | 'characters'; maxLength?: number;
+  keyboardType?: 'default' | 'decimal-pad'; autoCapitalize?: 'none' | 'characters'; maxLength?: number; editable?: boolean;
 }) {
-  return <View style={styles.field}><Text style={styles.label}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor="#aab3c1" keyboardType={keyboardType} autoCapitalize={autoCapitalize} autoCorrect={false} maxLength={maxLength} style={styles.input} /></View>;
+  return <View style={styles.field}><Text style={styles.label}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} editable={editable} placeholder={placeholder} placeholderTextColor="#aab3c1" keyboardType={keyboardType} autoCapitalize={autoCapitalize} autoCorrect={false} maxLength={maxLength} style={[styles.input, !editable && styles.readOnlyInput]} /></View>;
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
@@ -324,6 +362,7 @@ const styles = StyleSheet.create({
   field: { marginTop: 10 },
   label: { color: '#56647b', fontSize: 9, fontWeight: '700', marginBottom: 5 },
   input: { minHeight: 41, borderRadius: 8, borderWidth: 1, borderColor: '#dfe4ec', paddingHorizontal: 9, color: '#1b263d', fontSize: 11, backgroundColor: '#fff' },
+  readOnlyInput: { color: '#68758b', backgroundColor: '#f6f8fb' },
   customerOption: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: '#edf0f5' },
   code: { color: '#4563ed', fontSize: 9, fontWeight: '700' },
   customerName: { flex: 1, color: '#354158', fontSize: 10, fontWeight: '600' },

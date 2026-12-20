@@ -5,6 +5,9 @@ import * as SecureStore from 'expo-secure-store';
 import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
 import localSchemaAsset from '../../../packages/database/sqlite/001_local_first.sql';
 import operationalSchemaAsset from '../../../packages/database/sqlite/002_operational.sql';
+import operationalSchemaV3Asset from '../../../packages/database/sqlite/003_operational.sql';
+import operationalSchemaV4Asset from '../../../packages/database/sqlite/004_local_loan_transaction_collection_reference.sql';
+import operationalSchemaV5Asset from '../../../packages/database/sqlite/005_milk_sales.sql';
 
 const databaseName = 'dairyflow.sqlite';
 const databaseKeyName = 'dairyflow.database-key';
@@ -55,8 +58,12 @@ async function openAndMigrateDatabase(): Promise<SQLiteDatabase> {
     const currentMigration = await database.getFirstAsync<{ version: number }>(
       'SELECT COALESCE(MAX(version), 0) AS version FROM schema_migrations',
     );
-    for (let version = (currentMigration?.version ?? 0) + 1; version <= 2; version += 1) {
-      const schemaAsset = version === 2 ? operationalSchemaAsset : localSchemaAsset;
+    for (let version = (currentMigration?.version ?? 0) + 1; version <= 5; version += 1) {
+      const schemaAsset = version === 1 ? localSchemaAsset
+        : version === 2 ? operationalSchemaAsset
+          : version === 3 ? operationalSchemaV3Asset
+            : version === 4 ? operationalSchemaV4Asset
+              : operationalSchemaV5Asset;
       await database.execAsync(await readLocalSchema(schemaAsset));
       await database.runAsync(
         'INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)',

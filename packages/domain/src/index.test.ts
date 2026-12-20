@@ -62,6 +62,11 @@ describe('calculateRate', () => {
       calculateRate({ basis: 'FAT', entries: [] }, '4', null),
     ).toThrow(/No rate is configured/);
   });
+
+  it('explains when a selected SNF-based chart has no SNF measurement', () => {
+    expect(() => calculateRate({ basis: 'SNF', entries: [] }, '4', null)).toThrow(/SNF values are required/);
+    expect(() => calculateRate({ basis: 'FAT_SNF', entries: [] }, '4', null)).toThrow(/FAT and SNF values are required/);
+  });
 });
 
 describe('calculateLoanRecovery', () => {

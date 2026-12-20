@@ -54,7 +54,7 @@ Phone OTP is Supabase Auth. Dairy code selects a tenant context; it is not an au
 
 ## Printing
 
-Business logic produces typed receipt/statement view models. Platform-specific templates render HTML/PDF independently of application screens. Desktop printing goes through Electron's print APIs and selected system printer; Android uses system print/PDF share first, with Bluetooth thermal support isolated in an optional native adapter. Receipt width starts at 2 in and may use a configurable height if a selected printer cannot fit legible content in 2 × 2 in. Statements target A5 portrait. Printer capabilities are detected before exposing an action.
+Business logic produces typed receipt/statement view models. Platform-specific templates render HTML/PDF independently of application screens. Desktop printing goes through Electron's print APIs and selected system printer; Android uses system print/PDF share first, with Bluetooth thermal support isolated in an optional native adapter. Collection and milk-sale receipts currently target 79 × 150 mm thermal paper. Statements target A5 portrait. Validate paper dimensions and margins with the selected printer before rollout.
 
 ## Security and operational rules
 

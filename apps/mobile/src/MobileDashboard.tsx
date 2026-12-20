@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text, LocalizedInput as TextInput } from './localization';
 import { useQuery } from '@tanstack/react-query';
 import { ChartNoAxesCombined, Droplets, RefreshCw, Users } from 'lucide-react-native';
 import { sumMoney } from '@dairyflow/domain';
@@ -43,11 +44,12 @@ export function MobileDashboard({ session }: { session: DairySession }) {
       const period = session.billingMode === 'CUSTOM' ? { startsOn: today, endsOn: today } : billingPeriodForDate(today);
       const periodMetrics = store.getDashboardMetrics(period.startsOn, period.endsOn);
       const loans = store.listLoans(2000);
-      const sync = store.getSyncStatus();
-      return { metrics, trend, periodPayable: periodMetrics.totalPayable, outstandingLoans: sumMoney(loans.map((loan) => loan.outstanding)), pendingSync: sync.pendingCount + sync.syncingCount + sync.retryCount };
+      return { metrics, trend, periodPayable: periodMetrics.totalPayable, outstandingLoans: sumMoney(loans.map((loan) => loan.outstanding)) };
     },
   });
   const data = query.data;
+  const maxLiters = data?.trend.reduce((max, row) => Math.max(max, Number(row.totalLiters)), 0) ?? 0;
+  const maxPayable = data?.trend.reduce((max, row) => Math.max(max, Number(row.totalPayable)), 0) ?? 0;
   const title = preset === 'TODAY' ? 'Today' : preset === 'YESTERDAY' ? 'Yesterday' : preset === 'CUSTOM' ? `${range.startsOn} — ${range.endsOn}` : `Last ${preset} days`;
 
   return <View style={styles.panel}>
@@ -62,17 +64,17 @@ export function MobileDashboard({ session }: { session: DairySession }) {
         <Metric label="Customers" value={String(data.metrics.activeCustomers)} detail={`${data.metrics.totalCustomers} total in cache`} icon={<Users color="#845cd8" size={17} />} />
         <Metric label={session.billingMode === 'CUSTOM' ? 'Today payable' : 'Current 10-day payable'} value={formatInr(data.periodPayable)} detail={session.billingMode === 'CUSTOM' ? 'Custom billing range selected on the bills screen' : 'Saved collections in this period'} />
         <Metric label="Outstanding loans" value={formatInr(data.outstandingLoans)} detail="Cached loan ledger balances" />
-        <Metric label="Loan recovery" value={formatInr(data.metrics.loanRecovery)} detail={`${data.pendingSync} collection sync item(s) pending`} />
+        <Metric label="Loan recovery" value={formatInr(data.metrics.loanRecovery)} detail="Total from saved collections" />
       </View>
       <View style={styles.splitSummary}>
         <Breakdown label="Morning / Evening" first="Morning" firstValue={data.metrics.morningLiters} second="Evening" secondValue={data.metrics.eveningLiters} />
         <Breakdown label="Cow / Buffalo" first="Cow" firstValue={data.metrics.cowLiters} second="Buffalo" secondValue={data.metrics.buffaloLiters} />
       </View>
-      <View style={styles.chartCard}><Text style={styles.chartTitle}>Daily litres</Text><Text style={styles.chartHint}>Trend for {range.startsOn} through {range.endsOn}</Text>{data.trend.length ? data.trend.map((row) => <DailyBar key={row.collectionDate} row={row} max={Math.max(...data.trend.map((item) => Number(item.totalLiters)), 0)} />) : <Text style={styles.empty}>No local collections in this period.</Text>}</View>
-      <View style={styles.chartCard}><Text style={styles.chartTitle}>Daily payable</Text>{data.trend.length ? data.trend.map((row) => <DailyAmountBar key={row.collectionDate} row={row} max={Math.max(...data.trend.map((item) => Number(item.totalPayable)), 0)} />) : <Text style={styles.empty}>No local collections in this period.</Text>}</View>
+      <View style={styles.chartCard}><Text style={styles.chartTitle}>Daily litres</Text><Text style={styles.chartHint}>Trend for {range.startsOn} through {range.endsOn}</Text>{data.trend.length ? data.trend.map((row) => <DailyBar key={row.collectionDate} row={row} max={maxLiters} />) : <Text style={styles.empty}>No local collections in this period.</Text>}</View>
+      <View style={styles.chartCard}><Text style={styles.chartTitle}>Daily payable</Text>{data.trend.length ? data.trend.map((row) => <DailyAmountBar key={row.collectionDate} row={row} max={maxPayable} />) : <Text style={styles.empty}>No local collections in this period.</Text>}</View>
       <View style={styles.chartCard}><Text style={styles.chartTitle}>FAT / SNF trend</Text>{data.trend.length ? data.trend.map((row) => <View key={row.collectionDate} style={styles.fatRow}><Text style={styles.fatDate}>{row.collectionDate}</Text><Text style={styles.fatValue}>FAT {row.averageFat ?? '—'}</Text><Text style={styles.fatValue}>SNF {row.averageSnf ?? '—'}</Text><Text style={styles.fatCount}>{row.collectionCount}</Text></View>) : <Text style={styles.empty}>No milk quality readings in this period.</Text>}</View>
     </> : null}
-    <Text style={styles.cacheNote}>Dashboard values reflect data saved on this phone. Open Sync status to review unsynced entries.</Text>
+    <Text style={styles.cacheNote}>Dashboard values reflect data saved on this phone. Pending entries will upload automatically when you reconnect.</Text>
   </View>;
 }
 

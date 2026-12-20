@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { LocalizedText as Text, LocalizedInput as TextInput } from './localization';
 import * as Network from 'expo-network';
 import * as Print from 'expo-print';
-import * as Sharing from 'expo-sharing';
-import { File, Paths } from 'expo-file-system';
-import { Download, Printer, RefreshCw } from 'lucide-react-native';
+import { Printer, RefreshCw } from 'lucide-react-native';
 import { aggregateCollectionReport, aggregateLoanReconciliation, aggregatePaymentReconciliation, sumDecimals, sumMoney, type CollectionReportGroup, type CollectionReportGrouping, type CollectionReportRecord, type LoanReconciliationGroup, type LoanReconciliationLoan, type LoanReconciliationTransaction, type PaymentReconciliationGroup, type PaymentReconciliationRecord } from '@dairyflow/domain';
 import type { LocalCustomerSearchResult } from '@dairyflow/database/local-store';
 import type { DairySession } from '@dairyflow/shared';
-import { dairyLocalDate, formatInr } from '@dairyflow/utils';
+import { dairyLocalDate, formatInr, translateText } from '@dairyflow/utils';
 import { getMobileStore } from './mobile-store';
 import { supabase } from './supabase';
 
@@ -21,15 +20,6 @@ function queryBounds(fromDate: string, toDate: string) {
   const end = new Date(`${toDate}T00:00:00.000Z`);
   end.setUTCDate(end.getUTCDate() + 2);
   return { start: start.toISOString(), end: end.toISOString() };
-}
-
-function csvCell(value: string, text = false): string {
-  const safe = text && /^[=+\-@]/.test(value) ? `'${value}` : value;
-  return `"${safe.replace(/"/g, '""')}"`;
-}
-
-function encodeCsv(rows: readonly (readonly string[])[]): string {
-  return `\uFEFF${rows.map((row) => row.map((cell, index) => csvCell(cell, index === 0)).join(',')).join('\r\n')}`;
 }
 
 function escapeHtml(value: string): string {
@@ -209,25 +199,19 @@ export function MobileReports({ session }: { session: DairySession }) {
     ['TOTAL', String(totals.loans), totals.opening, totals.issued, totals.repayments, totals.adjustments, totals.closing],
   ];
 
-  const exportCsv = async () => {
-    setWorking('csv'); setError('');
-    try {
-      if (!(await Sharing.isAvailableAsync())) throw new Error('File sharing is not available on this phone.');
-      const file = new File(Paths.cache, `dairyflow-${kind}-report-${fromDate}-${toDate}.csv`);
-      if (file.exists) file.delete();
-      file.create(); file.write(encodeCsv(csvRows()));
-      await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: 'Share DairyFlow report CSV' });
-      setNotice('The report CSV is ready in the Android share sheet.');
-    } catch (reason) { setError(reason instanceof Error ? reason.message : 'The CSV could not be shared.'); }
-    finally { setWorking(''); }
-  };
-
   const printReport = async () => {
     setWorking('print'); setError('');
     try {
       const rows = csvRows();
-      const table = rows.map((row, rowIndex) => `<tr>${row.map((cell) => `<${rowIndex === 0 ? 'th' : 'td'}>${escapeHtml(cell)}</${rowIndex === 0 ? 'th' : 'td'}>`).join('')}</tr>`).join('');
-      const html = `<!doctype html><html><head><meta charset="utf-8"><title>DairyFlow ${kind} report</title><style>@page{size:A4;margin:14mm}body{font-family:Arial,sans-serif;color:#243247;font-size:10pt}h1{font-size:18pt}p{color:#66758a}table{width:100%;border-collapse:collapse}th,td{padding:7px;border:1px solid #dce2eb;text-align:left}th{background:#eef2f8}tr:last-child{font-weight:bold;background:#f5f7fa}</style></head><body><h1>DairyFlow · ${escapeHtml(kind)} report</h1><p>${escapeHtml(session.dairyName)} · ${escapeHtml(fromDate)} — ${escapeHtml(toDate)}</p><table>${table}</table></body></html>`;
+      const table = rows.map((row, rowIndex) => `<tr>${row.map((cell) => {
+        const label = rowIndex === 0 || cell === 'TOTAL' ? translateText(cell, 'mr') : cell;
+        const tag = rowIndex === 0 ? 'th' : 'td';
+        return `<${tag}>${escapeHtml(label)}</${tag}>`;
+      }).join('')}</tr>`).join('');
+      const title = translateText('Collection report', 'mr');
+      const dateLabel = translateText('From date', 'mr');
+      const toLabel = translateText('To date', 'mr');
+      const html = `<!doctype html><html lang="mr"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>@page{size:A4;margin:14mm}body{font-family:"Noto Sans Devanagari","Nirmala UI",Arial,sans-serif;color:#243247;font-size:10pt}h1{font-size:18pt}p{color:#66758a}table{width:100%;border-collapse:collapse}th,td{padding:7px;border:1px solid #dce2eb;text-align:left}th{background:#eef2f8}tr:last-child{font-weight:bold;background:#f5f7fa}</style></head><body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(session.dairyName)} · ${escapeHtml(dateLabel)}: ${escapeHtml(fromDate)} — ${escapeHtml(toLabel)}: ${escapeHtml(toDate)}</p><table>${table}</table></body></html>`;
       await Print.printAsync({ html });
       setNotice('The report print dialog is ready; select a printer or save as PDF.');
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'The report could not be sent to print.'); }
@@ -237,7 +221,7 @@ export function MobileReports({ session }: { session: DairySession }) {
   if (!canManage) return <View style={styles.panel}><Text style={styles.title}>Reports</Text><Text style={styles.error}>Collection and reconciliation reports require owner or manager access.</Text></View>;
   return <View style={styles.panel}>
     <View style={styles.heading}><View style={styles.headingCopy}><Text style={styles.title}>Reports</Text><Text style={styles.subtitle}>Collection totals and audited financial reconciliation.</Text></View><Pressable accessibilityLabel="Refresh report" disabled={loading} onPress={() => void load()} style={styles.refresh}><RefreshCw color="#425ff0" size={17} /></Pressable></View>
-    <View style={styles.kindRow}>{(['collections', 'payments', 'loans'] as const).map((item) => <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: kind === item }} onPress={() => setKind(item)} style={[styles.kindButton, kind === item && styles.kindSelected]}><Text style={[styles.kindText, kind === item && styles.kindTextSelected]}>{item === 'collections' ? 'Collections' : item === 'payments' ? 'Payments' : 'Loans'}</Text></Pressable>)}</View>
+    <View style={styles.kindRow}><Pill label="Collection report" selected onPress={() => setKind('collections')} /></View>
     <View style={styles.dateRow}><DateInput label="From" value={fromDate} onChange={setFromDate} /><DateInput label="To" value={toDate} onChange={setToDate} /></View>
     <Text style={styles.label}>Customer</Text><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.customerRow}><Pill label="All customers" selected={!customerId} onPress={() => setCustomerId('')} />{customers.map((row) => <Pill key={row.id} label={`${row.customer_code} · ${row.name}`} selected={customerId === row.id} onPress={() => setCustomerId(row.id)} />)}</ScrollView>
     {kind === 'collections' ? <><Text style={styles.label}>Group by</Text><View style={styles.kindRow}>{(['customer', 'date', 'shift', 'milkType'] as const).map((item) => <Pill key={item} label={item === 'milkType' ? 'Milk type' : item[0]!.toUpperCase() + item.slice(1)} selected={grouping === item} onPress={() => setGrouping(item)} />)}</View></> : null}
@@ -253,7 +237,7 @@ export function MobileReports({ session }: { session: DairySession }) {
             : loanGroups.map((row) => <ReportRow key={row.key} label={row.label} detail={`${row.loans} loan(s) · Issued ${formatInr(row.issued)} · Repayments ${formatInr(row.repayments)}`} amount={formatInr(row.closingBalance)} />)}
         {!activeGroups ? <Text style={styles.empty}>No records were found for this report and date range.</Text> : null}
       </View>
-      <View style={styles.actions}><Pressable disabled={!activeGroups || Boolean(working)} onPress={() => void printReport()} style={[styles.action, (!activeGroups || Boolean(working)) && styles.disabled]}><Printer color="#425ff0" size={15} /><Text style={styles.actionText}>{working === 'print' ? 'Preparing…' : 'Print / PDF'}</Text></Pressable><Pressable disabled={!activeGroups || Boolean(working)} onPress={() => void exportCsv()} style={[styles.action, (!activeGroups || Boolean(working)) && styles.disabled]}><Download color="#425ff0" size={15} /><Text style={styles.actionText}>{working === 'csv' ? 'Preparing…' : 'Share CSV'}</Text></Pressable></View>
+      <View style={styles.actions}><Pressable disabled={!activeGroups || Boolean(working)} onPress={() => void printReport()} style={[styles.action, (!activeGroups || Boolean(working)) && styles.disabled]}><Printer color="#425ff0" size={15} /><Text style={styles.actionText}>{working === 'print' ? 'Preparing…' : 'Print / PDF'}</Text></Pressable></View>
     </>}
   </View>;
 }

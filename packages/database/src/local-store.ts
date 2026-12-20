@@ -2,7 +2,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { calculateLoanRecovery, calculateMilkAmounts, calculateRate, sumDecimals, sumMoney } from '@dairyflow/domain';
-import { generateReceiptNumber, dairyDateTimeToUtc } from '@dairyflow/utils';
+import { generateReceiptNumber } from '@dairyflow/utils';
 import { collectionDraftStorageSchema, collectionSaveCommandSchema, localCollectionInputSchema } from '@dairyflow/validation';
 import type { LocalCollectionInput } from '@dairyflow/validation';
 import type { RateBasis, RateChartEntry, RateChartVersion, SyncStatus, UserRole } from '@dairyflow/types';
@@ -33,6 +33,7 @@ export interface CustomerSnapshot {
   mobile: string | null;
   address: string | null;
   milkType: string;
+  milkTypes?: readonly string[];
   joiningDate: string;
   active: boolean;
   version: number;
@@ -80,6 +81,54 @@ export interface LoanTransactionSnapshot {
   createdAt: string;
 }
 
+export interface CollectionSnapshot {
+  id: string;
+  dairyId: string;
+  customerId: string;
+  deviceId: string;
+  createdBy: string;
+  idempotencyKey: string;
+  receiptNumber: string;
+  collectionDate: string;
+  collectionTime: string;
+  shift: 'MORNING' | 'EVENING';
+  milkType: string;
+  quantityLiters: string;
+  fat: string;
+  snf: string | null;
+  clr: string | null;
+  rateChartId: string;
+  rateChartVersionId: string;
+  rateChartVersion: number;
+  rate: string;
+  grossAmount: string;
+  bonus: string;
+  reduction: string;
+  loanRecovery: string;
+  otherAdjustment: string;
+  netAmount: string;
+  createdAt: string;
+  updatedAt: string;
+  voidedAt: string | null;
+}
+
+export interface MilkSaleSnapshot {
+  id: string;
+  dairyId: string;
+  deviceId: string;
+  receiptNumber: string;
+  soldAt: string;
+  saleDate: string;
+  milkType: 'COW' | 'BUFFALO';
+  quantityLiters: string;
+  rate: string;
+  totalAmount: string;
+  note: string | null;
+  createdBy: string;
+  createdAt: string;
+  voidedAt: string | null;
+}
+
 export interface LocalLoanRecord {
   id: string;
   customerId: string;
@@ -124,7 +173,9 @@ export interface LocalCustomerSearchResult {
   name: string;
   mobile: string | null;
   milk_type: string;
+  milk_types_json: string;
   active: number;
+  version: number;
 }
 
 interface LoanRow {
@@ -147,6 +198,7 @@ export interface SavedLocalCollection {
   collectionTime: string;
   shift: string;
   milkType: string;
+  rateBasis?: RateBasis;
   quantityLiters: string;
   fat: string;
   snf: string | null;
@@ -161,6 +213,42 @@ export interface SavedLocalCollection {
   rateChartVersion: number;
   syncStatus: SyncStatus;
   voidedAt: string | null;
+}
+
+export interface LocalMilkSaleInput {
+  milkType: 'COW' | 'BUFFALO';
+  quantityLiters: string;
+  rate: string;
+  soldAt: string;
+  note?: string | null;
+}
+
+export interface SavedLocalSale {
+  id: string;
+  receiptNumber: string;
+  soldAt: string;
+  saleDate: string;
+  milkType: 'COW' | 'BUFFALO';
+  quantityLiters: string;
+  rate: string;
+  totalAmount: string;
+  note: string | null;
+  syncStatus: SyncStatus;
+  voidedAt: string | null;
+}
+
+interface MilkSaleRow {
+  id: string;
+  receipt_number: string;
+  sold_at: string;
+  sale_date: string;
+  milk_type: 'COW' | 'BUFFALO';
+  quantity_liters: string;
+  rate: string;
+  total_amount: string;
+  note: string | null;
+  sync_status: SyncStatus;
+  voided_at: string | null;
 }
 
 export interface LocalDashboardMetrics {
@@ -237,6 +325,7 @@ interface CollectionRow extends Record<string, unknown> {
   collection_time: string;
   shift: string;
   milk_type: string;
+  rate_basis?: RateBasis;
   quantity_liters: string;
   fat: string;
   snf: string | null;
@@ -280,12 +369,13 @@ export class LocalDairyStore implements OutboxStore {
   upsertCustomers(customers: readonly CustomerSnapshot[]): void {
     this.driver.transaction(() => {
       const insert = `INSERT INTO local_customers (
-        id, dairy_id, customer_code, name, mobile, address, milk_type, active,
+        id, dairy_id, customer_code, name, mobile, address, milk_type, milk_types_json, active,
         version, updated_at, sync_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED')
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED')
       ON CONFLICT (dairy_id, id) DO UPDATE SET
         customer_code = excluded.customer_code, name = excluded.name,
         mobile = excluded.mobile, address = excluded.address, milk_type = excluded.milk_type,
+        milk_types_json = excluded.milk_types_json,
         active = excluded.active, version = excluded.version, updated_at = excluded.updated_at,
         sync_status = 'SYNCED'
       WHERE local_customers.sync_status = 'SYNCED' AND excluded.version >= local_customers.version`;
@@ -293,9 +383,21 @@ export class LocalDairyStore implements OutboxStore {
         this.assertTenant(customer.dairyId);
         this.driver.run(insert, [
           customer.id, customer.dairyId, customer.customerCode, customer.name,
-          customer.mobile, customer.address, customer.milkType, Number(customer.active),
+          customer.mobile, customer.address, customer.milkType,
+          JSON.stringify([customer.milkType]), Number(customer.active),
           customer.version, customer.updatedAt,
         ]);
+      }
+      const ids = customers.map((customer) => customer.id);
+      if (ids.length) {
+        const placeholders = ids.map(() => '?').join(', ');
+        this.driver.run(
+          `UPDATE local_customers SET active = 0
+           WHERE dairy_id = ? AND sync_status = 'SYNCED' AND id NOT IN (${placeholders})`,
+          [this.context.dairyId, ...ids],
+        );
+      } else {
+        this.driver.run("UPDATE local_customers SET active = 0 WHERE dairy_id = ? AND sync_status = 'SYNCED'", [this.context.dairyId]);
       }
     });
   }
@@ -382,15 +484,31 @@ export class LocalDairyStore implements OutboxStore {
           loan.createdAt, loan.version,
         ]);
       }
+      const ids = loans.map((loan) => loan.id);
+      if (ids.length) {
+        const placeholders = ids.map(() => '?').join(', ');
+        this.driver.run(
+          `UPDATE local_loans SET status = 'CANCELLED' WHERE dairy_id = ? AND sync_status = 'SYNCED' AND id NOT IN (${placeholders})`,
+          [this.context.dairyId, ...ids],
+        );
+      } else {
+        this.driver.run("UPDATE local_loans SET status = 'CANCELLED' WHERE dairy_id = ? AND sync_status = 'SYNCED'", [this.context.dairyId]);
+      }
     });
   }
 
   upsertLoanTransactions(transactions: readonly LoanTransactionSnapshot[]): void {
     this.driver.transaction(() => {
-      const insert = `INSERT OR IGNORE INTO local_loan_transactions (
+      const insert = `INSERT INTO local_loan_transactions (
         id, dairy_id, loan_id, collection_id, idempotency_key, kind, amount, note,
         created_by, created_at, sync_status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED')`;
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED')
+      ON CONFLICT (dairy_id, id) DO UPDATE SET
+        loan_id = excluded.loan_id, collection_id = excluded.collection_id,
+        idempotency_key = excluded.idempotency_key, kind = excluded.kind,
+        amount = excluded.amount, note = excluded.note, created_by = excluded.created_by,
+        created_at = excluded.created_at, sync_status = 'SYNCED'
+      WHERE local_loan_transactions.sync_status = 'SYNCED'`;
       for (const transaction of transactions) {
         this.assertTenant(transaction.dairyId);
         this.driver.run(insert, [
@@ -398,6 +516,106 @@ export class LocalDairyStore implements OutboxStore {
           transaction.idempotencyKey, transaction.kind, transaction.amount, transaction.note,
           transaction.createdBy, transaction.createdAt,
         ]);
+      }
+      const ids = transactions.map((transaction) => transaction.id);
+      if (ids.length) {
+        const placeholders = ids.map(() => '?').join(', ');
+        this.driver.run(
+          `DELETE FROM local_loan_transactions WHERE dairy_id = ? AND sync_status = 'SYNCED' AND id NOT IN (${placeholders})`,
+          [this.context.dairyId, ...ids],
+        );
+      } else {
+        this.driver.run("DELETE FROM local_loan_transactions WHERE dairy_id = ? AND sync_status = 'SYNCED'", [this.context.dairyId]);
+      }
+    });
+  }
+
+  upsertServerCollections(collections: readonly CollectionSnapshot[]): void {
+    this.driver.transaction(() => {
+      const insert = `INSERT INTO local_collections (
+        id, dairy_id, customer_id, device_id, receipt_number, idempotency_key,
+        collection_date, collection_time, shift, milk_type, quantity_liters, fat, snf, clr,
+        rate_chart_id, rate_chart_version_id, rate_chart_version, rate, gross_amount, bonus,
+        reduction, loan_recovery, other_adjustment, net_amount, created_by, created_at,
+        updated_at, voided_at, sync_status, sync_attempts, last_sync_error, server_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED', 0, NULL, ?)
+      ON CONFLICT (dairy_id, id) DO UPDATE SET
+        customer_id = excluded.customer_id, device_id = excluded.device_id,
+        receipt_number = excluded.receipt_number, idempotency_key = excluded.idempotency_key,
+        collection_date = excluded.collection_date, collection_time = excluded.collection_time,
+        shift = excluded.shift, milk_type = excluded.milk_type, quantity_liters = excluded.quantity_liters,
+        fat = excluded.fat, snf = excluded.snf, clr = excluded.clr, rate_chart_id = excluded.rate_chart_id,
+        rate_chart_version_id = excluded.rate_chart_version_id, rate_chart_version = excluded.rate_chart_version,
+        rate = excluded.rate, gross_amount = excluded.gross_amount, bonus = excluded.bonus,
+        reduction = excluded.reduction, loan_recovery = excluded.loan_recovery,
+        other_adjustment = excluded.other_adjustment, net_amount = excluded.net_amount,
+        created_by = excluded.created_by, created_at = excluded.created_at,
+        updated_at = excluded.updated_at, voided_at = excluded.voided_at,
+        sync_status = 'SYNCED', server_id = excluded.server_id
+      WHERE local_collections.sync_status = 'SYNCED'`;
+      for (const collection of collections) {
+        this.assertTenant(collection.dairyId);
+        this.driver.run(insert, [
+          collection.id, collection.dairyId, collection.customerId, collection.deviceId,
+          collection.receiptNumber, collection.idempotencyKey, collection.collectionDate,
+          collection.collectionTime, collection.shift, collection.milkType, collection.quantityLiters,
+          collection.fat, collection.snf, collection.clr, collection.rateChartId,
+          collection.rateChartVersionId, collection.rateChartVersion, collection.rate,
+          collection.grossAmount, collection.bonus, collection.reduction, collection.loanRecovery,
+          collection.otherAdjustment, collection.netAmount, collection.createdBy, collection.createdAt,
+          collection.updatedAt, collection.voidedAt, collection.id,
+        ]);
+      }
+
+      const ids = collections.map((collection) => collection.id);
+      if (ids.length) {
+        const placeholders = ids.map(() => '?').join(', ');
+        this.driver.run(
+          `DELETE FROM local_collections WHERE dairy_id = ? AND sync_status = 'SYNCED'
+           AND server_id IS NOT NULL AND id NOT IN (${placeholders})`,
+          [this.context.dairyId, ...ids],
+        );
+      } else {
+        this.driver.run(
+          `DELETE FROM local_collections WHERE dairy_id = ? AND sync_status = 'SYNCED' AND server_id IS NOT NULL`,
+          [this.context.dairyId],
+        );
+      }
+    });
+  }
+
+  upsertServerMilkSales(sales: readonly MilkSaleSnapshot[]): void {
+    this.driver.transaction(() => {
+      const insert = `INSERT INTO local_milk_sales (
+        id, dairy_id, device_id, receipt_number, sold_at, sale_date, milk_type,
+        quantity_liters, rate, total_amount, note, created_by, created_at, voided_at,
+        sync_status, server_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYNCED', ?)
+      ON CONFLICT (dairy_id, id) DO UPDATE SET
+        device_id = excluded.device_id, receipt_number = excluded.receipt_number,
+        sold_at = excluded.sold_at, sale_date = excluded.sale_date, milk_type = excluded.milk_type,
+        quantity_liters = excluded.quantity_liters, rate = excluded.rate, total_amount = excluded.total_amount,
+        note = excluded.note, created_by = excluded.created_by, created_at = excluded.created_at,
+        voided_at = excluded.voided_at, sync_status = 'SYNCED', server_id = excluded.server_id
+      WHERE local_milk_sales.sync_status = 'SYNCED'`;
+      for (const sale of sales) {
+        this.assertTenant(sale.dairyId);
+        this.driver.run(insert, [
+          sale.id, sale.dairyId, sale.deviceId, sale.receiptNumber, sale.soldAt, sale.saleDate,
+          sale.milkType, sale.quantityLiters, sale.rate, sale.totalAmount, sale.note,
+          sale.createdBy, sale.createdAt, sale.voidedAt, sale.id,
+        ]);
+      }
+      const ids = sales.map((sale) => sale.id);
+      if (ids.length) {
+        const placeholders = ids.map(() => '?').join(', ');
+        this.driver.run(
+          `DELETE FROM local_milk_sales WHERE dairy_id = ? AND sync_status = 'SYNCED'
+           AND server_id IS NOT NULL AND id NOT IN (${placeholders})`,
+          [this.context.dairyId, ...ids],
+        );
+      } else {
+        this.driver.run(`DELETE FROM local_milk_sales WHERE dairy_id = ? AND sync_status = 'SYNCED' AND server_id IS NOT NULL`, [this.context.dairyId]);
       }
     });
   }
@@ -449,7 +667,7 @@ export class LocalDairyStore implements OutboxStore {
     const term = query.trim().replace(/[\\%_]/g, (value) => `\\${value}`);
     const pattern = `%${term}%`;
     return this.driver.all<LocalCustomerSearchResult>(
-      `SELECT id, customer_code, name, mobile, milk_type, active
+      `SELECT id, customer_code, name, mobile, milk_type, milk_types_json, active, version
        FROM local_customers
        WHERE dairy_id = ? AND active = 1 AND (customer_code LIKE ? ESCAPE '\\' OR lower(name) LIKE lower(?) ESCAPE '\\' OR mobile LIKE ? ESCAPE '\\')
        ORDER BY CASE WHEN customer_code = ? THEN 0 ELSE 1 END, customer_code
@@ -460,7 +678,7 @@ export class LocalDairyStore implements OutboxStore {
 
   listCustomers(limit = 500): readonly LocalCustomerSearchResult[] {
     return this.driver.all<LocalCustomerSearchResult>(
-      `SELECT id, customer_code, name, mobile, milk_type, active
+      `SELECT id, customer_code, name, mobile, milk_type, milk_types_json, active, version
        FROM local_customers WHERE dairy_id = ? AND active = 1
        ORDER BY customer_code LIMIT ?`,
       [this.context.dairyId, Math.min(Math.max(limit, 1), 1000)],
@@ -485,13 +703,13 @@ export class LocalDairyStore implements OutboxStore {
     }
     return this.driver.transaction(() => {
       const customer = this.driver.get<LocalCustomerSearchResult>(
-        'SELECT id, customer_code, name, mobile, milk_type, active FROM local_customers WHERE dairy_id = ? AND id = ? AND active = 1',
+        'SELECT id, customer_code, name, mobile, milk_type, milk_types_json, active, version FROM local_customers WHERE dairy_id = ? AND id = ? AND active = 1',
         [this.context.dairyId, input.customerId],
       );
       if (!customer) throw new Error('Select an active customer from this dairy');
-      if (customer.milk_type !== input.milkType) throw new Error('Milk type does not match this customer');
-      const chart = this.getActiveRateChart(input.milkType, input.collectionDate, input.collectionTime);
-      if (!chart) throw new Error('No active rate chart is available for this milk type and collection time');
+      if (!this.customerSupportsMilkType(customer, input.milkType)) throw new Error('Milk type does not match this customer');
+      const chart = this.getActiveRateChart(input.milkType, input.rateBasis);
+      if (!chart) throw new Error(`No active rate chart is available for ${input.milkType} milk using ${input.rateBasis}`);
       const rate = calculateRate({
         basis: chart.basis,
         entries: JSON.parse(chart.entries_json) as RateChartEntry[],
@@ -550,15 +768,25 @@ export class LocalDairyStore implements OutboxStore {
 
     return this.driver.transaction(() => {
       const customer = this.driver.get<LocalCustomerSearchResult>(
-        `SELECT id, customer_code, name, mobile, milk_type, active
+        `SELECT id, customer_code, name, mobile, milk_type, milk_types_json, active, version
          FROM local_customers WHERE dairy_id = ? AND id = ? AND active = 1`,
         [this.context.dairyId, input.customerId],
       );
       if (!customer) throw new Error('Select an active customer from this dairy');
-      if (customer.milk_type !== input.milkType) throw new Error('Milk type does not match this customer');
+      if (!this.customerSupportsMilkType(customer, input.milkType)) throw new Error('Milk type does not match this customer');
 
-      const chart = this.getActiveRateChart(input.milkType, input.collectionDate, input.collectionTime);
-      if (!chart) throw new Error('No active rate chart is available for this milk type and collection time');
+      const existingCollection = this.driver.get<{ id: string }>(
+        `SELECT id FROM local_collections
+         WHERE dairy_id = ? AND customer_id = ? AND collection_date = ? AND shift = ? AND milk_type = ?
+           AND voided_at IS NULL LIMIT 1`,
+        [this.context.dairyId, input.customerId, input.collectionDate, input.shift, input.milkType],
+      );
+      if (existingCollection) {
+        throw new Error(`A ${input.shift === 'MORNING' ? 'morning' : 'evening'} ${input.milkType.toLowerCase()} collection already exists for this customer on this date.`);
+      }
+
+      const chart = this.getActiveRateChart(input.milkType, input.rateBasis);
+      if (!chart) throw new Error(`No active rate chart is available for ${input.milkType} milk using ${input.rateBasis}`);
       const rateChart: RateChartVersion = {
         id: chart.id,
         chartId: chart.rate_chart_id,
@@ -749,6 +977,7 @@ export class LocalDairyStore implements OutboxStore {
         collectionTime: command.collectionTime,
         shift: command.shift,
         milkType: command.milkType,
+        rateBasis: input.rateBasis,
         quantityLiters: command.quantityLiters,
         fat: command.fat,
         snf: command.snf,
@@ -868,15 +1097,115 @@ export class LocalDairyStore implements OutboxStore {
     }
   }
 
-  listRecentCollections(limit = 100, offset = 0): readonly SavedLocalCollection[] {
+  saveMilkSale(input: LocalMilkSaleInput): SavedLocalSale {
+    if (input.milkType !== 'COW' && input.milkType !== 'BUFFALO') throw new Error('Choose cow or buffalo milk');
+    if (!/^\d{1,8}(?:\.\d{1,3})?$/.test(input.quantityLiters) || Number(input.quantityLiters) <= 0) {
+      throw new Error('Enter a positive quantity with up to three decimal places');
+    }
+    if (!/^\d{1,8}(?:\.\d{1,2})?$/.test(input.rate) || Number(input.rate) <= 0) {
+      throw new Error('Enter a positive rate with up to two decimal places');
+    }
+    const soldAtDate = new Date(input.soldAt);
+    if (!Number.isFinite(soldAtDate.getTime()) || Math.abs(this.now().getTime() - soldAtDate.getTime()) > 24 * 60 * 60_000) {
+      throw new Error('Sale time must be within one day of this device clock');
+    }
+    const note = input.note?.trim() || null;
+    if (note && note.length > 120) throw new Error('Sale note is too long');
+    const dateParts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(soldAtDate).map((part) => [part.type, part.value]));
+    const saleDate = `${dateParts.year}-${dateParts.month}-${dateParts.day}`;
+    const totalAmount = calculateMilkAmounts({
+      quantityLiters: input.quantityLiters,
+      rate: input.rate,
+      bonus: '0.00', reduction: '0.00', loanRecovery: '0.00', otherAdjustment: '0.00',
+    }).grossAmount;
+    return this.driver.transaction(() => {
+      const sequenceRow = this.driver.get<{ next_value: number }>(
+        'SELECT next_value FROM milk_sale_receipt_sequences WHERE dairy_id = ? AND device_id = ? AND sale_date = ?',
+        [this.context.dairyId, this.context.deviceId, saleDate],
+      );
+      const sequence = sequenceRow?.next_value ?? 1;
+      this.driver.run(`INSERT INTO milk_sale_receipt_sequences (dairy_id, device_id, sale_date, next_value)
+        VALUES (?, ?, ?, ?) ON CONFLICT (dairy_id, device_id, sale_date) DO UPDATE SET next_value = excluded.next_value`,
+      [this.context.dairyId, this.context.deviceId, saleDate, sequence + 1]);
+      const receiptNumber = `S-${saleDate.replace(/-/g, '')}-${this.context.deviceId.replace(/-/g, '').slice(0, 8)}-${String(sequence).padStart(4, '0')}`;
+      const id = this.newId();
+      const operationId = this.newId();
+      const now = this.now().toISOString();
+      const soldAt = soldAtDate.toISOString();
+      const payload = {
+        id, dairy_id: this.context.dairyId, device_id: this.context.deviceId,
+        receipt_number: receiptNumber, sold_at: soldAt, sale_date: saleDate,
+        milk_type: input.milkType, quantity_liters: input.quantityLiters,
+        rate: input.rate, total_amount: totalAmount, note,
+      };
+      const payloadJson = JSON.stringify(payload);
+      const payloadHash = bytesToHex(sha256(utf8ToBytes(payloadJson)));
+      this.driver.run(`INSERT INTO local_milk_sales (
+        id, dairy_id, device_id, receipt_number, sold_at, sale_date, milk_type,
+        quantity_liters, rate, total_amount, note, created_by, created_at, sync_status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')`, [
+        id, this.context.dairyId, this.context.deviceId, receiptNumber, soldAt, saleDate,
+        input.milkType, input.quantityLiters, input.rate, totalAmount, note, this.context.userId, now,
+      ]);
+      this.driver.run(`INSERT INTO sync_outbox (
+        operation_id, dairy_id, device_id, entity_type, entity_id, operation_type,
+        schema_version, payload_json, payload_hash, state, attempt_count,
+        next_attempt_at, created_at
+      ) VALUES (?, ?, ?, 'milk_sale', ?, 'CREATE', 1, ?, ?, 'PENDING', 0, ?, ?)`, [
+        operationId, this.context.dairyId, this.context.deviceId, id, payloadJson, payloadHash, now, now,
+      ]);
+      this.driver.run(`INSERT INTO local_audit_events (
+        id, dairy_id, actor_id, device_id, action, entity_type, entity_id, details_json, created_at
+      ) VALUES (?, ?, ?, ?, 'MILK_SALE_CREATED', 'milk_sale', ?, ?, ?)`, [
+        this.newId(), this.context.dairyId, this.context.userId, this.context.deviceId,
+        id, JSON.stringify({ operationId, receiptNumber }), now,
+      ]);
+      return { id, receiptNumber, soldAt, saleDate, milkType: input.milkType,
+        quantityLiters: input.quantityLiters, rate: input.rate, totalAmount, note,
+        syncStatus: 'PENDING' as const, voidedAt: null };
+    });
+  }
+
+  listMilkSales(saleDate: string, limit = 500): readonly SavedLocalSale[] {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(saleDate)) throw new Error('Choose a valid sale date');
+    const rows = this.driver.all<MilkSaleRow>(`SELECT id, receipt_number, sold_at, sale_date,
+      milk_type, quantity_liters, rate, total_amount, note, sync_status, voided_at
+      FROM local_milk_sales WHERE dairy_id = ? AND sale_date = ?
+      ORDER BY sold_at DESC, id DESC LIMIT ?`,
+    [this.context.dairyId, saleDate, Math.min(Math.max(limit, 1), 500)]);
+    return rows.map((row) => ({
+      id: row.id, receiptNumber: row.receipt_number, soldAt: row.sold_at,
+      saleDate: row.sale_date, milkType: row.milk_type,
+      quantityLiters: row.quantity_liters, rate: row.rate,
+      totalAmount: row.total_amount, note: row.note,
+      syncStatus: row.sync_status, voidedAt: row.voided_at,
+    }));
+  }
+
+  listRecentCollections(
+    limit = 100,
+    offset = 0,
+    filter: { customerCode?: string; collectionDate?: string; fromDate?: string; toDate?: string } = {},
+  ): readonly SavedLocalCollection[] {
+    const customerPattern = filter.customerCode?.trim() ? `%${filter.customerCode.trim().replace(/[\\%_]/g, (value) => `\\${value}`)}%` : null;
     const rows = this.driver.all<CollectionRow>(
-      `SELECT mc.*, c.customer_code, c.name AS customer_name
+      `SELECT mc.*, c.customer_code, c.name AS customer_name, COALESCE(rv.basis, 'FAT') AS rate_basis
        FROM local_collections mc
        JOIN local_customers c ON c.dairy_id = mc.dairy_id AND c.id = mc.customer_id
+       LEFT JOIN local_rate_chart_versions rv ON rv.dairy_id = mc.dairy_id AND rv.id = mc.rate_chart_version_id
        WHERE mc.dairy_id = ?
+         AND (? IS NULL OR mc.collection_date = ?)
+         AND (? IS NULL OR c.customer_code LIKE ? ESCAPE '\\')
+         AND (? IS NULL OR mc.collection_date >= ?)
+         AND (? IS NULL OR mc.collection_date <= ?)
        ORDER BY mc.collection_date DESC, mc.collection_time DESC, mc.id DESC
        LIMIT ? OFFSET ?`,
-      [this.context.dairyId, Math.min(Math.max(limit, 1), 500), Math.max(offset, 0)],
+      [this.context.dairyId, filter.collectionDate ?? null, filter.collectionDate ?? null,
+        customerPattern, customerPattern, filter.fromDate ?? null, filter.fromDate ?? null,
+        filter.toDate ?? null, filter.toDate ?? null,
+        Math.min(Math.max(limit, 1), 500), Math.max(offset, 0)],
     );
     return rows.map((row) => this.toSavedCollection(row));
   }
@@ -1044,6 +1373,10 @@ export class LocalDairyStore implements OutboxStore {
            WHERE id = ? AND dairy_id = ?`,
           [row.entity_id, this.context.dairyId],
         );
+        if (row.entity_type === 'milk_sale') {
+          this.driver.run(`UPDATE local_milk_sales SET sync_status = 'SYNCING'
+            WHERE id = ? AND dairy_id = ?`, [row.entity_id, this.context.dairyId]);
+        }
       }
       return rows.map((row) => ({
         operationId: row.operation_id,
@@ -1064,8 +1397,8 @@ export class LocalDairyStore implements OutboxStore {
   requeueInterruptedOperations(): number {
     const now = this.now().toISOString();
     return this.driver.transaction(() => {
-      const operations = this.driver.all<{ entity_id: string }>(
-        `SELECT entity_id FROM sync_outbox WHERE dairy_id = ? AND state = 'SYNCING'`,
+      const operations = this.driver.all<{ entity_id: string; entity_type: string }>(
+        `SELECT entity_id, entity_type FROM sync_outbox WHERE dairy_id = ? AND state = 'SYNCING'`,
         [this.context.dairyId],
       );
       this.driver.run(
@@ -1080,6 +1413,11 @@ export class LocalDairyStore implements OutboxStore {
            WHERE id = ? AND dairy_id = ? AND sync_status = 'SYNCING'`,
           [operation.entity_id, this.context.dairyId],
         );
+        if (operation.entity_type === 'milk_sale') {
+          this.driver.run(`UPDATE local_milk_sales SET sync_status = 'PENDING'
+            WHERE id = ? AND dairy_id = ? AND sync_status = 'SYNCING'`,
+          [operation.entity_id, this.context.dairyId]);
+        }
       }
       return operations.length;
     });
@@ -1088,8 +1426,8 @@ export class LocalDairyStore implements OutboxStore {
   async markSynced(operationId: string, serverId: string): Promise<void> {
     const now = this.now().toISOString();
     this.driver.transaction(() => {
-      const operation = this.driver.get<{ entity_id: string }>(
-        'SELECT entity_id FROM sync_outbox WHERE operation_id = ? AND dairy_id = ?',
+      const operation = this.driver.get<{ entity_id: string; entity_type: string }>(
+        'SELECT entity_id, entity_type FROM sync_outbox WHERE operation_id = ? AND dairy_id = ?',
         [operationId, this.context.dairyId],
       );
       if (!operation) return;
@@ -1103,6 +1441,10 @@ export class LocalDairyStore implements OutboxStore {
          WHERE id = ? AND dairy_id = ?`,
         [serverId, operation.entity_id, this.context.dairyId],
       );
+      if (operation.entity_type === 'milk_sale') {
+        this.driver.run(`UPDATE local_milk_sales SET sync_status = 'SYNCED', server_id = ?
+          WHERE id = ? AND dairy_id = ?`, [serverId, operation.entity_id, this.context.dairyId]);
+      }
       this.driver.run(
         `UPDATE local_loan_transactions SET sync_status = 'SYNCED'
          WHERE dairy_id = ? AND collection_id = ?`,
@@ -1112,8 +1454,8 @@ export class LocalDairyStore implements OutboxStore {
   }
 
   async markConflict(operationId: string, code: string, message: string): Promise<void> {
-    const operation = this.driver.get<{ entity_id: string }>(
-      'SELECT entity_id FROM sync_outbox WHERE operation_id = ? AND dairy_id = ?',
+    const operation = this.driver.get<{ entity_id: string; entity_type: string }>(
+      'SELECT entity_id, entity_type FROM sync_outbox WHERE operation_id = ? AND dairy_id = ?',
       [operationId, this.context.dairyId],
     );
     if (!operation) return;
@@ -1127,11 +1469,15 @@ export class LocalDairyStore implements OutboxStore {
        WHERE id = ? AND dairy_id = ?`,
       [message.slice(0, 240), operation.entity_id, this.context.dairyId],
     );
+    if (operation.entity_type === 'milk_sale') {
+      this.driver.run(`UPDATE local_milk_sales SET sync_status = 'CONFLICT'
+        WHERE id = ? AND dairy_id = ?`, [operation.entity_id, this.context.dairyId]);
+    }
   }
 
   async scheduleRetry(operationId: string, code: string, message: string, retryAt: string): Promise<void> {
-    const operation = this.driver.get<{ entity_id: string }>(
-      'SELECT entity_id FROM sync_outbox WHERE operation_id = ? AND dairy_id = ?',
+    const operation = this.driver.get<{ entity_id: string; entity_type: string }>(
+      'SELECT entity_id, entity_type FROM sync_outbox WHERE operation_id = ? AND dairy_id = ?',
       [operationId, this.context.dairyId],
     );
     if (!operation) return;
@@ -1145,23 +1491,23 @@ export class LocalDairyStore implements OutboxStore {
        WHERE id = ? AND dairy_id = ?`,
       [message.slice(0, 240), operation.entity_id, this.context.dairyId],
     );
+    if (operation.entity_type === 'milk_sale') {
+      this.driver.run(`UPDATE local_milk_sales SET sync_status = 'PENDING'
+        WHERE id = ? AND dairy_id = ?`, [operation.entity_id, this.context.dairyId]);
+    }
   }
 
-  private getActiveRateChart(milkType: string, date: string, time: string): RateChartRow | undefined {
-    const at = Date.parse(dairyDateTimeToUtc(date, time));
-    const candidates = this.driver.all<RateChartRow>(
+  private getActiveRateChart(milkType: string, basis: RateBasis): RateChartRow | undefined {
+    return this.driver.get<RateChartRow>(
       `SELECT id, rate_chart_id, chart_name, version, basis, milk_type,
         effective_from, effective_until, entries_json
        FROM local_rate_chart_versions
-       WHERE dairy_id = ? AND milk_type = ? AND active = 1
-       ORDER BY effective_from DESC`,
-      [this.context.dairyId, milkType],
+       WHERE dairy_id = ? AND milk_type = ? AND basis = ? AND active = 1
+         AND effective_until IS NULL
+       ORDER BY version DESC, effective_from DESC, id DESC
+       LIMIT 1`,
+      [this.context.dairyId, milkType, basis],
     );
-    return candidates.find((row) => {
-      const from = Date.parse(row.effective_from);
-      const until = row.effective_until === null ? Number.POSITIVE_INFINITY : Date.parse(row.effective_until);
-      return Number.isFinite(from) && from <= at && until > at;
-    });
   }
 
   private getActiveLoan(customerId: string): LoanRow | undefined {
@@ -1171,6 +1517,12 @@ export class LocalDairyStore implements OutboxStore {
        ORDER BY created_at DESC LIMIT 1`,
       [this.context.dairyId, customerId],
     );
+  }
+
+  private customerSupportsMilkType(customer: LocalCustomerSearchResult, milkType: string): boolean {
+    // milk_type is canonical. Older caches can contain both types in milk_types_json;
+    // those grants must not enable a second animal after the single-type change.
+    return customer.milk_type === milkType;
   }
 
   private loanBalance(loanId: string, principal: string): string {
@@ -1196,6 +1548,7 @@ export class LocalDairyStore implements OutboxStore {
       collectionTime: row.collection_time,
       shift: row.shift,
       milkType: row.milk_type,
+      rateBasis: row.rate_basis ?? 'FAT',
       quantityLiters: row.quantity_liters,
       fat: row.fat,
       snf: row.snf,

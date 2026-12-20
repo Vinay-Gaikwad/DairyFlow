@@ -1,12 +1,12 @@
 {
   "name": "@dairyflow/desktop",
-  "version": "0.1.1",
+  "version": "1.0.16",
   "private": true,
   "type": "module",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
-    "build": "electron-vite build",
+    "build": "pnpm --filter @dairyflow/gayatri-frontend build && electron-vite build",
     "package:win": "pnpm build && electron-builder --win nsis",
     "lint": "eslint src electron.vite.config.ts",
     "typecheck": "tsc --noEmit",
@@ -27,8 +27,8 @@
     "@tanstack/react-query": "^5.90.2",
     "better-sqlite3-multiple-ciphers": "^13.0.3",
     "lucide-react": "^0.468.0",
-    "react": "^19.1.1",
-    "react-dom": "^19.1.1",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
     "react-hook-form": "^7.63.0",
     "zod": "^4.1.12"
   },
@@ -45,7 +45,8 @@
   },
   "build": {
     "appId": "com.dairyflow.desktop",
-    "productName": "DairyFlow",
+    "productName": "Gayatri Dudh Sankalen",
+    "artifactName": "Gayatri-Dudh-Sankalen-Setup-${version}.${ext}",
     "directories": {
       "output": "release"
     },
@@ -58,15 +59,40 @@
     ],
     "extraResources": [
       {
+        "from": "../../packages/gayatri-frontend/assets/gayatri.html",
+        "to": "gayatri-frontend/gayatri.html"
+      },
+      {
+        "from": "assets/dairyflow-logo.png",
+        "to": "dairyflow-logo.png"
+      },
+      {
+        "from": "assets/dairyflow.ico",
+        "to": "dairyflow.ico"
+      },
+      {
         "from": "../../packages/database/sqlite/001_local_first.sql",
         "to": "database/001_local_first.sql"
       },
       {
         "from": "../../packages/database/sqlite/002_operational.sql",
         "to": "database/002_operational.sql"
+      },
+      {
+        "from": "../../packages/database/sqlite/003_operational.sql",
+        "to": "database/003_operational.sql"
+      },
+      {
+        "from": "../../packages/database/sqlite/004_local_loan_transaction_collection_reference.sql",
+        "to": "database/004_local_loan_transaction_collection_reference.sql"
+      },
+      {
+        "from": "../../packages/database/sqlite/005_milk_sales.sql",
+        "to": "database/005_milk_sales.sql"
       }
     ],
     "win": {
+      "icon": "assets/dairyflow.ico",
       "target": [
         {
           "target": "nsis",
@@ -77,6 +103,9 @@
       ]
     },
     "nsis": {
+      "installerIcon": "assets/dairyflow.ico",
+      "uninstallerIcon": "assets/dairyflow.ico",
+      "include": "installer.nsh",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,

@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const source = readFileSync(new URL('../src/gayatri.js', import.meta.url), 'utf8');
+const match = source.match(/const BUFFALO_PHOTO_RATE_VALUES = \[([\s\S]*?)\];/);
+assert.ok(match, 'Buffalo photo rates are defined');
+const rates = match[1].split(',').map((value) => value.trim()).filter(Boolean).map(Number);
+assert.equal(rates.length, 81, 'FAT 4.0 through 12.0 has 81 entries at 0.1 intervals');
+assert.equal(rates[0], 41.3, 'FAT 4.0 rate matches the chart');
+assert.equal(rates[15], 56.3, 'FAT 5.5 rate matches the chart');
+assert.equal(rates[20], 57.8, 'FAT 6.0 rate matches the chart');
+assert.equal(rates[21], 60, 'FAT 6.1 rate matches the chart');
+assert.equal(rates[45], 71, 'FAT 8.5 rate matches the chart');
+assert.equal(rates[66], 80.9, 'FAT 10.6 rate matches the chart');
+assert.equal(rates[80], 94.9, 'FAT 12.0 rate matches the chart');
+assert.match(source, /snf: '9\.0'/, 'All generated buffalo rows use SNF 9.0');
+const cowMatch = source.match(/const COW_PHOTO_RATE_VALUES = \[([\s\S]*?)\];/);
+assert.ok(cowMatch, 'Cow photo rates are defined');
+const cowRates = cowMatch[1].split(',').map((value) => value.trim()).filter(Boolean).map(Number);
+assert.equal(cowRates.length, 36, 'FAT 2.0 through 5.5 has 36 entries at 0.1 intervals');
+assert.equal(cowRates[0], 27.5, 'Cow FAT 2.0 rate matches the chart');
+assert.equal(cowRates[25], 42.5, 'Cow FAT 4.5 rate matches the chart');
+assert.equal(cowRates[35], 45.5, 'Cow FAT 5.5 rate matches the chart');
+assert.match(source, /snf: '8\.5'/, 'All generated cow rows use SNF 8.5');
+assert.match(source, /photo-rate-charts-2026-12-20/, 'Both charts are applied as one persistent rate version');
+console.log('BUFFALO_PHOTO_RATES:PASS');

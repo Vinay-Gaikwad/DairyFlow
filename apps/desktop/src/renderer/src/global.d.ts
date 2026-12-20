@@ -1,7 +1,8 @@
 import type { DairySession } from '@dairyflow/shared';
-import type { DailyReceiptModel, SettlementStatementModel } from '@dairyflow/printing';
+import type { CollectionReportPdfModel, DailyReceiptModel, LoanStatusPdfModel, MilkSaleReceiptModel, SettlementStatementModel } from '@dairyflow/printing';
 import type {
   CustomerSnapshot,
+  CollectionSnapshot,
   LoanSnapshot,
   LoanTransactionSnapshot,
   LocalLoanRecord,
@@ -12,6 +13,8 @@ import type {
   LocalSyncStatus,
   RateChartVersionSnapshot,
   SavedLocalCollection,
+  SavedLocalSale,
+  MilkSaleSnapshot,
 } from '@dairyflow/database';
 import type { LocalCollectionInput } from '@dairyflow/validation';
 import type { OutboxStore } from '@dairyflow/sync-engine';
@@ -39,8 +42,12 @@ declare global {
       getDeviceId(): Promise<string>;
       printDailyReceipt(model: DailyReceiptModel): Promise<boolean>;
       exportDailyReceiptPdf(model: DailyReceiptModel): Promise<'SAVED' | 'CANCELLED' | 'FAILED'>;
+      printMilkSaleReceipt(model: MilkSaleReceiptModel): Promise<boolean>;
+      exportMilkSalePdf(model: MilkSaleReceiptModel): Promise<'SAVED' | 'CANCELLED' | 'FAILED'>;
       printSettlement(model: SettlementStatementModel): Promise<boolean>;
       exportSettlementPdf(model: SettlementStatementModel): Promise<'SAVED' | 'CANCELLED' | 'FAILED'>;
+      exportLoanPdf(model: LoanStatusPdfModel): Promise<'SAVED' | 'CANCELLED' | 'FAILED'>;
+      exportCollectionReportPdf(model: CollectionReportPdfModel): Promise<'SAVED' | 'CANCELLED' | 'FAILED'>;
       printers: {
         list(): Promise<{ name: string; displayName: string }[]>;
         getSettings(): Promise<{ dailyReceiptPrinter: string | null; settlementPrinter: string | null; silentPrintEnabled: boolean }>;
@@ -52,6 +59,8 @@ declare global {
         upsertRateChartVersions(rows: readonly RateChartVersionSnapshot[]): Promise<void>;
         upsertLoans(rows: readonly LoanSnapshot[]): Promise<void>;
         upsertLoanTransactions(rows: readonly LoanTransactionSnapshot[]): Promise<void>;
+        upsertServerCollections(rows: readonly CollectionSnapshot[]): Promise<void>;
+        upsertServerMilkSales(rows: readonly MilkSaleSnapshot[]): Promise<void>;
         searchCustomers(query: string, limit?: number): Promise<readonly LocalCustomerSearchResult[]>;
         listCustomers(): Promise<readonly LocalCustomerSearchResult[]>;
         getLoanRecoverySuggestion(customerId: string): Promise<string>;
@@ -59,7 +68,9 @@ declare global {
         listLoanLedger(loanId: string, limit?: number): Promise<readonly LocalLoanLedgerEntry[]>;
         saveCollection(input: LocalCollectionInput): Promise<SavedLocalCollection>;
         quoteCollection(input: LocalCollectionInput): Promise<LocalCollectionQuote>;
-        listCollections(limit?: number, offset?: number): Promise<readonly SavedLocalCollection[]>;
+        listCollections(limit?: number, offset?: number, filters?: { customerCode?: string; collectionDate?: string; fromDate?: string; toDate?: string }): Promise<readonly SavedLocalCollection[]>;
+        saveMilkSale(input: { milkType: 'COW' | 'BUFFALO'; quantityLiters: string; rate: string; soldAt: string; note?: string | null }): Promise<SavedLocalSale>;
+        listMilkSales(saleDate: string, limit?: number): Promise<readonly SavedLocalSale[]>;
         applyCollectionVoid(input: {
           collectionId: string;
           voidedAt: string;

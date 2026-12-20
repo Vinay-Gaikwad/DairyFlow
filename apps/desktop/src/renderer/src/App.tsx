@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Check, LoaderCircle, Milk, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Check, LoaderCircle, ShieldCheck } from 'lucide-react';
 import {
   getDairyMembership,
-  requestPhoneOtp,
-  verifyOtpAndMembership,
+  signInWithLoginIdPassword,
 } from '@dairyflow/auth';
 import { useDairySession } from '@dairyflow/shared';
 import { supabase, runtimeConfigured } from './supabase.js';
 import { Dashboard } from './Dashboard.js';
 import { refreshLocalReferenceData } from './mirror-data.js';
 import { syncLocalOutbox } from './sync-outbox.js';
+import dairyLogo from './assets/dairyflow-logo.png';
+import { LanguageToggle } from './localization.js';
 
 const offlineGrantLifetimeMs = 30 * 24 * 60 * 60 * 1000;
 
@@ -21,7 +22,8 @@ export default function App() {
   const [secureStorageAvailable, setSecureStorageAvailable] = useState(false);
   const [localDatabaseReady, setLocalDatabaseReady] = useState(false);
   const [localDatabaseError, setLocalDatabaseError] = useState<string | null>(null);
-  const [backgroundSyncError, setBackgroundSyncError] = useState<string | null>(null);
+  const [backgroundSyncErrors, setBackgroundSyncErrors] = useState<{ reference: string | null; collections: string | null }>({ reference: null, collections: null });
+  const backgroundSyncError = [backgroundSyncErrors.reference, backgroundSyncErrors.collections].filter(Boolean).join(' ');
 
   useEffect(() => {
     let mounted = true;
@@ -86,38 +88,139 @@ export default function App() {
     const client = supabase;
     if (!session || !client) return;
     let active = true;
-    let running = false;
-    const synchronize = async () => {
-      if (!navigator.onLine || running) return;
-      running = true;
-      const [referenceResult, outboxResult] = await Promise.allSettled([
-        refreshLocalReferenceData(client, session),
-        syncLocalOutbox(client),
-      ]);
-      if (active) {
-        if (referenceResult.status === 'rejected') {
-          setBackgroundSyncError(referenceResult.reason instanceof Error ? referenceResult.reason.message : 'Unable to refresh local dairy data.');
-        } else if (outboxResult.status === 'rejected') {
-          setBackgroundSyncError('Pending collections could not sync. They will retry automatically.');
-        } else if (outboxResult.value.conflicts > 0) {
-          setBackgroundSyncError('Some collections need attention. Review them in Sync status.');
-        } else if (outboxResult.value.retrying > 0) {
-          setBackgroundSyncError('A connection issue delayed pending collection sync. It will retry automatically.');
-        } else {
-          setBackgroundSyncError(null);
+    let referencesRunning = false;
+    let outboxRunning = false;
+    let ownerProfileCheckReady = false;
+    let ownerProfileWasPresent = false;
+    const verifyAccount = async () => {
+      if (!navigator.onLine) return false;
+      const { data: authData, error: authError } = await client.auth.getUser();
+      if (authError) {
+        if ([401, 403].includes(authError.status ?? 0)) {
+          await client.auth.signOut().catch(() => undefined);
+          await window.dairyFlow.deactivateContext();
+          clearSession();
+        }
+        return false;
+      }
+      if (!authData.user || authData.user.id !== session.userId) {
+        await client.auth.signOut().catch(() => undefined);
+        await window.dairyFlow.deactivateContext();
+        clearSession();
+        return false;
+      }
+
+      const { data: membership, error: membershipError } = await client.from('dairy_users')
+        .select('role, active, display_name')
+        .eq('dairy_id', session.dairyId)
+        .eq('user_id', session.userId)
+        .maybeSingle();
+      if (membershipError) throw membershipError;
+      if (!membership?.active) {
+        await client.auth.signOut().catch(() => undefined);
+        await window.dairyFlow.deactivateContext();
+        clearSession();
+        return false;
+      }
+
+      if (membership.role === 'OWNER') {
+        const { data: profile, error: profileError } = await client.from('dairy_login_profiles')
+          .select('user_id')
+          .eq('dairy_id', session.dairyId)
+          .eq('user_id', session.userId)
+          .maybeSingle();
+        if (profileError) throw profileError;
+        if (!ownerProfileCheckReady) {
+          ownerProfileWasPresent = Boolean(profile);
+          ownerProfileCheckReady = true;
+        } else if (ownerProfileWasPresent && !profile) {
+          await client.auth.signOut().catch(() => undefined);
+          await window.dairyFlow.deactivateContext();
+          clearSession();
+          return false;
         }
       }
-      running = false;
+
+      if (membership.role !== session.role || (membership.display_name ?? '') !== (session.userName ?? '')) {
+        const updatedSession = { ...session, role: membership.role, userName: membership.display_name ?? '' };
+        await window.dairyFlow.activateContext({ ...updatedSession, lastVerifiedAt: new Date().toISOString() });
+        if (active) setSession(updatedSession);
+      }
+      return true;
     };
+    const refreshReferences = async () => {
+      if (!navigator.onLine || referencesRunning) return;
+      referencesRunning = true;
+      try {
+        await refreshLocalReferenceData(client, session);
+        if (active) {
+          setBackgroundSyncErrors((current) => ({ ...current, reference: null }));
+          window.dispatchEvent(new Event('dairyflow:reference-data-refreshed'));
+        }
+      } catch (reason) {
+        if (active) {
+          const message = reason instanceof Error ? reason.message : '';
+          setBackgroundSyncErrors((current) => ({
+            ...current,
+            reference: message.startsWith('Error invoking remote method')
+              ? 'Dairy data could not be saved on this device. Check your connection; DairyFlow will retry automatically.'
+              : message || 'Unable to refresh local dairy data. DairyFlow will retry automatically.',
+          }));
+        }
+      } finally {
+        referencesRunning = false;
+      }
+    };
+    const synchronizeOutbox = async () => {
+      if (!navigator.onLine || outboxRunning) return;
+      outboxRunning = true;
+      try {
+        const result = await syncLocalOutbox(client);
+        if (!active) return;
+        if (result.synced > 0) window.dispatchEvent(new Event('dairyflow:data-changed'));
+        const collectionsError = result.conflicts > 0
+          ? 'Some saved collections need attention. Reconnect to the internet and try again.'
+          : result.retrying > 0
+            ? 'A connection issue delayed pending collection sync. It will retry automatically.'
+            : null;
+        setBackgroundSyncErrors((current) => ({ ...current, collections: collectionsError }));
+      } catch {
+        if (active) setBackgroundSyncErrors((current) => ({ ...current, collections: 'Pending collections could not sync. They will retry automatically.' }));
+      } finally {
+        outboxRunning = false;
+      }
+    };
+    const synchronize = () => {
+      void (async () => {
+        try {
+          if (!await verifyAccount()) return;
+        } catch {
+          return;
+        }
+        await Promise.all([refreshReferences(), synchronizeOutbox()]);
+        if (active) window.dispatchEvent(new Event('dairyflow:data-changed'));
+      })();
+    };
+    const dataTables = ['milk_collections', 'settlement_bills', 'payments', 'loans', 'loan_transactions', 'customers', 'rate_charts', 'rate_chart_versions'];
+    const realtime = dataTables.reduce((channel, table) => channel.on('postgres_changes', {
+      event: '*', schema: 'public', table, filter: `dairy_id=eq.${session.dairyId}`,
+    }, () => {
+      window.dispatchEvent(new Event('dairyflow:data-changed'));
+      if (['customers', 'loans', 'loan_transactions', 'rate_charts', 'rate_chart_versions', 'milk_collections'].includes(table)) synchronize();
+    }), client.channel(`dairy-live-${session.dairyId}`));
+    void realtime.subscribe();
     void synchronize();
-    const timer = window.setInterval(() => void synchronize(), 30_000);
+    const outboxTimer = window.setInterval(() => void synchronizeOutbox(), 30_000);
+    const referencesTimer = window.setInterval(synchronize, 60_000);
     window.addEventListener('online', synchronize);
     return () => {
       active = false;
-      window.clearInterval(timer);
+      window.clearInterval(outboxTimer);
+      window.clearInterval(referencesTimer);
       window.removeEventListener('online', synchronize);
+      void client.removeChannel(realtime);
     };
-  }, [session?.dairyId, session?.userId]);
+  }, [session?.dairyId, session?.userId, session?.role, session?.userName, clearSession, setSession]);
 
   const handleSignOut = async () => {
     await supabase?.auth.signOut().catch(() => undefined);
@@ -132,10 +235,9 @@ export default function App() {
 
 function LoginScreen({ secureStorageAvailable, localDatabaseReady, localDatabaseError }: { secureStorageAvailable: boolean; localDatabaseReady: boolean; localDatabaseError: string | null }) {
   const setSession = useDairySession((state) => state.setSession);
-  const [stage, setStage] = useState<'identify' | 'otp'>('identify');
   const [dairyCode, setDairyCode] = useState('');
-  const [phone, setPhone] = useState('+91');
-  const [otp, setOtp] = useState('');
+  const [loginId, setLoginId] = useState('');
+  const [password, setPassword] = useState('');
   const [dairy, setDairy] = useState<{ dairyId: string; dairyName: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -159,29 +261,13 @@ function LoginScreen({ secureStorageAvailable, localDatabaseReady, localDatabase
     }
   }
 
-  async function sendCode(event: React.FormEvent<HTMLFormElement>) {
+  async function signIn(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase || !dairy) return;
     setBusy(true);
     setMessage('');
     try {
-      await requestPhoneOtp(supabase, phone);
-      setStage('otp');
-      setMessage(`A verification code was sent to ${phone.trim()}.`);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Unable to send a verification code');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function verifyCode(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!supabase || !dairy) return;
-    setBusy(true);
-    setMessage('');
-    try {
-      const membership = await verifyOtpAndMembership(supabase, dairy.dairyId, phone, otp);
+      const membership = await signInWithLoginIdPassword(supabase, dairy.dairyId, loginId, password);
       const { data: dairySettings } = await supabase.from('dairies').select('timezone, footer_message, billing_mode').eq('id', dairy.dairyId).maybeSingle();
       const nextSession = {
         ...membership, dairyId: dairy.dairyId, dairyName: dairy.dairyName, dairyCode: dairyCode.trim().toUpperCase(),
@@ -193,7 +279,7 @@ function LoginScreen({ secureStorageAvailable, localDatabaseReady, localDatabase
       await window.dairyFlow.activateContext({ ...nextSession, lastVerifiedAt: new Date().toISOString() });
       setSession(nextSession);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Unable to verify this code');
+      setMessage(error instanceof Error ? error.message : 'Unable to sign in');
     } finally {
       setBusy(false);
     }
@@ -202,22 +288,23 @@ function LoginScreen({ secureStorageAvailable, localDatabaseReady, localDatabase
   return (
     <main className="login-page">
       <section className="login-aside">
-        <div className="brand-lockup"><span className="brand-mark"><Milk size={21} /></span><span>DairyFlow</span></div>
+        <div className="brand-lockup"><span className="brand-mark"><img src={dairyLogo} alt="" /></span><span>DairyFlow</span></div>
         <div className="aside-copy">
           <div className="eyebrow"><span className="eyebrow-dot" /> DAIRY OPERATIONS</div>
           <h1>Every collection,<br /><span>in sync.</span></h1>
           <p>A clear view of your dairy, from the first litre to the final settlement.</p>
         </div>
-        <div className="aside-foot"><ShieldCheck size={16} /> Tenant-isolated · Secure OTP access</div>
+        <div className="aside-foot"><ShieldCheck size={16} /> Secure sign in · Membership checked</div>
         <div className="aside-orbit orbit-one" /><div className="aside-orbit orbit-two" />
       </section>
       <section className="login-main">
         <div className="login-card">
-          <div className="step-indicator"><span className={stage === 'identify' ? 'step active' : 'step done'}>{stage === 'identify' ? '01' : <Check size={13} />}</span><i /><span className={stage === 'otp' ? 'step active' : 'step'}>02</span></div>
+          <div className="login-language-row"><LanguageToggle /></div>
+          <div className="step-indicator"><span className="step active">01</span></div>
           <div className="form-heading">
-            <div className="eyebrow">{stage === 'identify' ? 'WELCOME BACK' : 'SECURE SIGN IN'}</div>
-            <h2>{stage === 'identify' ? 'Sign in to your dairy' : 'Enter your code'}</h2>
-            <p>{stage === 'identify' ? 'Enter your dairy code and registered mobile number.' : `We sent a one-time code to ${phone.trim()}.`}</p>
+            <div className="eyebrow">WELCOME BACK</div>
+            <h2>Sign in to your dairy</h2>
+            <p>Use your dairy code and registered mobile number as the password.</p>
           </div>
 
           {!runtimeConfigured ? (
@@ -226,32 +313,25 @@ function LoginScreen({ secureStorageAvailable, localDatabaseReady, localDatabase
             <div className="setup-notice error"><strong>Secure storage is unavailable</strong><span>Sign-in is disabled until Windows secure storage can protect this device's session.</span></div>
           ) : !localDatabaseReady ? (
             <div className="setup-notice error"><strong>Encrypted local data is unavailable</strong><span>{localDatabaseError ?? 'Sign-in is disabled until the local database can be opened securely.'}</span></div>
-          ) : stage === 'identify' ? (
-            <form className="login-form" onSubmit={sendCode}>
+          ) : (
+            <form className="login-form" onSubmit={signIn}>
               <label>Dairy code
                 <div className="input-wrap"><input value={dairyCode} onChange={(event) => setDairyCode(event.target.value.toUpperCase())} onBlur={() => void detectDairy()} placeholder="e.g. DAIRY-024" autoComplete="organization" required /><button className="inline-action" type="button" onClick={() => void detectDairy()} aria-label="Check dairy code"><ArrowRight size={17} /></button></div>
               </label>
               <div className={dairy ? 'dairy-detected visible' : 'dairy-detected'} aria-live="polite">
                 <span className="detected-check"><Check size={14} /></span><span><small>DAIRY DETECTED</small><strong>{dairy?.dairyName ?? 'Enter a valid dairy code'}</strong></span>
               </div>
-              <label>Mobile number
-                <input type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+91 98765 43210" autoComplete="tel" required />
+              <label>Login ID
+                <input value={loginId} onChange={(event) => setLoginId(event.target.value)} placeholder="Your user ID or mobile number" autoComplete="username" required />
+              </label>
+              <label>Password
+                <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" autoComplete="current-password" required />
               </label>
               {message && <p className="form-message error-text" role="alert">{message}</p>}
-              <button className="primary-button" type="submit" disabled={busy || !dairy}>{busy ? <><LoaderCircle className="spin" size={17} /> Sending code…</> : <>Continue securely <ArrowRight size={17} /></>}</button>
-            </form>
-          ) : (
-            <form className="login-form" onSubmit={verifyCode}>
-              <div className="selected-dairy"><span className="detected-check"><Check size={14} /></span><span><small>CONTINUING TO</small><strong>{dairy?.dairyName}</strong></span></div>
-              <label>Verification code
-                <input value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" placeholder="Enter SMS code" required autoFocus />
-              </label>
-              {message && <p className="form-message" role="status">{message}</p>}
-              <button className="primary-button" type="submit" disabled={busy || otp.length < 6}>{busy ? <><LoaderCircle className="spin" size={17} /> Verifying…</> : <>Verify and sign in <ArrowRight size={17} /></>}</button>
-              <button className="text-button" type="button" onClick={() => { setStage('identify'); setOtp(''); setMessage(''); }}>Use another number</button>
+              <button className="primary-button" type="submit" disabled={busy || !dairy || !loginId || !password}>{busy ? <><LoaderCircle className="spin" size={17} /> Signing in…</> : <>Sign in <ArrowRight size={17} /></>}</button>
             </form>
           )}
-          <div className="login-legal">Access is checked against your dairy membership after OTP verification.</div>
+          <div className="login-legal">Access is checked against your dairy membership after sign in.</div>
         </div>
         <div className="login-footer"><span>DAIRYFLOW · DESKTOP</span><span>Secure access for your team</span></div>
       </section>

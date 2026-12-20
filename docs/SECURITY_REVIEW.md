@@ -19,6 +19,10 @@ Scope: desktop Electron IPC and navigation, local outbox retry behavior, Supabas
 - Supabase migrations use row-level security for tenant reads and writes, security-definer functions with an empty `search_path`, and explicit execution grants for sensitive RPCs.
 - Collection sync revalidates tenant membership, device authorization, customer and rate-chart state, financial calculations, and loan recovery on the server. Operation and collection idempotency records support safe retries.
 
+## Authentication risk
+
+- The owner requested the registered mobile number itself as the password to avoid SMS costs. A phone number is not a secret, so anyone who knows a member's number can attempt to impersonate that account. Tenant membership and role checks still apply, but they do not prove control of the phone. This mode is unsuitable for production financial records; use a private password per user or verified OTP before rollout.
+
 ## Validation and limits
 
 - Local lint, TypeScript, automated tests, IPC schema checks, and server-response parser tests are run for this review. These validate application logic and migration text but do not execute PostgreSQL policies.

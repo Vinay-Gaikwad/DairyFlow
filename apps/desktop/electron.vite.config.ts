@@ -37,7 +37,21 @@ export default defineConfig(({ mode }) => {
         'process.env.VITE_CLOUDFLARE_API_BASE_URL': JSON.stringify(env.VITE_CLOUDFLARE_API_BASE_URL ?? ''),
       },
     },
-    preload: {},
-    renderer: { root: resolve(appDir, 'src/renderer'), envDir: repoRoot, plugins: [react()] },
+    preload: {
+      build: {
+        rollupOptions: {
+          output: {
+            format: 'cjs',
+            entryFileNames: 'index.cjs',
+          },
+        },
+      },
+    },
+    renderer: {
+      root: resolve(appDir, 'src/renderer'),
+      envDir: repoRoot,
+      publicDir: resolve(repoRoot, 'packages/gayatri-frontend/assets'),
+      plugins: [react()],
+    },
   };
 });

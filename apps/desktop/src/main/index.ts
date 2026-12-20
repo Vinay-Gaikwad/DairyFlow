@@ -1,23 +1,33 @@
-import { app, BrowserWindow, dialog, ipcMain, safeStorage, session } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, protocol, safeStorage, session } from 'electron';
 import { readFile, rename, writeFile, mkdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
+import { createServer } from 'node:http';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { request as httpsRequest } from 'node:https';
 import { existsSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { LocalDairyStore, type LocalSqliteDriver } from '@dairyflow/database/local-store';
-import { renderDailyReceiptHtml, renderSettlementStatementHtml } from '@dairyflow/printing';
+import { LocalDairyStore, type CollectionSnapshot, type LocalSqliteDriver, type MilkSaleSnapshot } from '@dairyflow/database/local-store';
+import { renderCollectionReportHtml, renderDailyReceiptHtml, renderLoanStatusHtml, renderMilkSaleReceiptHtml, renderSettlementStatementHtml } from '@dairyflow/printing';
 import {
   collectionInputIpcSchema,
+  collectionReportPrintIpcSchema,
   collectionVoidLocalIpcSchema,
   customerSnapshotsSchema,
+  serverCollectionSnapshotsSchema,
+  serverMilkSaleSnapshotsSchema,
   dairyContextSchema,
   dairyLookupIpcSchema,
   draftIdIpcSchema,
   draftIpcSchema,
   listCollectionsIpcSchema,
+  listMilkSalesIpcSchema,
+  milkSaleInputIpcSchema,
+  milkSaleReceiptPrintIpcSchema,
   listLoansIpcSchema,
   loanLedgerIpcSchema,
+  loanStatusPdfIpcSchema,
   navigationPageIpcSchema,
   loanSnapshotsSchema,
   loanTransactionSnapshotsSchema,
@@ -36,19 +46,34 @@ import {
 import { openEncryptedDatabase, type LocalDatabase } from './local-database.js';
 import { isTrustedRendererUrl } from './renderer-security.js';
 
+const __dirname = dirname(fileURLToPath(import.meta.url));
+protocol.registerSchemesAsPrivileged([{
+  scheme: 'gayatri',
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+}]);
 const databaseKeyName = 'dairyflow.database-key';
 const defaultPrinterSettings = { dailyReceiptPrinter: null, settlementPrinter: null, silentPrintEnabled: false } as const;
 let localDatabase: LocalDatabase | null = null;
 let localDatabaseReady = false;
 let localDatabaseError: string | null = null;
+let isRateStorageMigrationActive = false;
 let activeContext: { dairyId: string; userId: string; role: 'OWNER' | 'MANAGER' | 'OPERATOR' } | null = null;
 
 function trustedSender(url: string): boolean {
   return isTrustedRendererUrl(url, join(__dirname, '../renderer/index.html'), process.env.ELECTRON_RENDERER_URL);
 }
 
+function isGayatriFrontendUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'gayatri:' && parsed.hostname === 'app' && parsed.pathname === '/gayatri.html';
+  } catch {
+    return false;
+  }
+}
+
 function assertTrustedSender(url: string): void {
-  if (!trustedSender(url)) throw new Error('Untrusted IPC sender');
+  if (!trustedSender(url) && !isGayatriFrontendUrl(url)) throw new Error('Untrusted IPC sender');
 }
 
 const secureStorePath = () => join(app.getPath('userData'), 'secure-storage.json');
@@ -99,6 +124,33 @@ function encryptedValue(value: string): string {
 function decryptedValue(value: string): string {
   if (!safeStorage.isEncryptionAvailable()) throw new Error('OS secure storage is unavailable');
   return safeStorage.decryptString(Buffer.from(value, 'base64'));
+}
+
+function postJson(url: URL, body: unknown, timeoutMs: number): Promise<{ statusCode: number; body: unknown }> {
+  return new Promise((resolve, reject) => {
+    const requestBody = JSON.stringify(body);
+    const request = httpsRequest(url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'content-length': Buffer.byteLength(requestBody),
+      },
+    }, (response) => {
+      const chunks: Buffer[] = [];
+      response.on('data', (chunk: Buffer | string) => {
+        chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      });
+      response.on('end', () => {
+        let parsedBody: unknown = null;
+        try { parsedBody = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { /* Keep an unreadable response empty. */ }
+        resolve({ statusCode: response.statusCode || 0, body: parsedBody });
+      });
+    });
+    request.setTimeout(timeoutMs, () => request.destroy(new Error('Dairy lookup timed out')));
+    request.on('error', reject);
+    request.end(requestBody);
+  });
 }
 
 async function getDatabaseKey(): Promise<string> {
@@ -154,7 +206,15 @@ function localSchemaPath(): string {
 }
 
 function localMigrationPath(version: number): string {
-  const migration = `${String(version).padStart(3, '0')}_${version === 1 ? 'local_first' : 'operational'}.sql`;
+  const names: Record<number, string> = {
+    1: '001_local_first.sql',
+    2: '002_operational.sql',
+    3: '003_operational.sql',
+    4: '004_local_loan_transaction_collection_reference.sql',
+    5: '005_milk_sales.sql',
+  };
+  const migration = names[version];
+  if (!migration) throw new Error('Local database migration is not supported');
   return app.isPackaged
     ? join(process.resourcesPath, 'database', migration)
     : join(__dirname, '../../../../packages/database/sqlite', migration);
@@ -179,7 +239,7 @@ async function openLocalDatabase(): Promise<void> {
         .run(1, new Date().toISOString());
     }
     const currentMigration = database.prepare('SELECT COALESCE(MAX(version), 0) AS version FROM schema_migrations').get() as { version: number };
-    for (let version = currentMigration.version + 1; version <= 2; version += 1) {
+    for (let version = currentMigration.version + 1; version <= 5; version += 1) {
       const path = localMigrationPath(version);
       if (!existsSync(path)) throw new Error('Local database schema is unavailable');
       database.exec(readFileSync(path, 'utf8'));
@@ -263,7 +323,11 @@ ipcMain.handle('dairyflow:device:id', async (event) => {
 
 ipcMain.handle('dairyflow:local:customers:upsert', (event, input: unknown) => {
   assertTrustedSender(event.senderFrame?.url ?? '');
-  localStore().upsertCustomers(customerSnapshotsSchema.parse(input));
+  const customers = customerSnapshotsSchema.parse(input).map((customer) => ({
+    ...customer,
+    milkTypes: customer.milkTypes ?? [customer.milkType],
+  }));
+  localStore().upsertCustomers(customers);
 });
 
 ipcMain.handle('dairyflow:local:charts:upsert', (event, input: unknown) => {
@@ -281,6 +345,16 @@ ipcMain.handle('dairyflow:local:loan-transactions:upsert', (event, input: unknow
   localStore().upsertLoanTransactions(loanTransactionSnapshotsSchema.parse(input));
 });
 
+ipcMain.handle('dairyflow:local:server-collections:upsert', (event, input: unknown) => {
+  assertTrustedSender(event.senderFrame?.url ?? '');
+  localStore().upsertServerCollections(serverCollectionSnapshotsSchema.parse(input) as CollectionSnapshot[]);
+});
+
+ipcMain.handle('dairyflow:local:server-sales:upsert', (event, input: unknown) => {
+  assertTrustedSender(event.senderFrame?.url ?? '');
+  localStore().upsertServerMilkSales(serverMilkSaleSnapshotsSchema.parse(input) as MilkSaleSnapshot[]);
+});
+
 ipcMain.handle('dairyflow:local:customers:search', (event, input: unknown) => {
   assertTrustedSender(event.senderFrame?.url ?? '');
   const request = searchCustomersIpcSchema.parse(input);
@@ -289,7 +363,7 @@ ipcMain.handle('dairyflow:local:customers:search', (event, input: unknown) => {
 
 ipcMain.handle('dairyflow:local:customers:list', (event) => {
   assertTrustedSender(event.senderFrame?.url ?? '');
-  return localStore().listCustomers();
+  return localStore().listCustomers(1000);
 });
 
 ipcMain.handle('dairyflow:local:loans:suggestion', (event, input: unknown) => {
@@ -325,7 +399,26 @@ ipcMain.handle('dairyflow:local:collections:quote', (event, input: unknown) => {
 ipcMain.handle('dairyflow:local:collections:list', (event, input: unknown) => {
   assertTrustedSender(event.senderFrame?.url ?? '');
   const request = listCollectionsIpcSchema.parse(input);
-  return localStore().listRecentCollections(request.limit, request.offset);
+  const filter = Object.fromEntries(Object.entries(request).filter(([, value]) => value !== undefined));
+  return localStore().listRecentCollections(request.limit, request.offset, filter);
+});
+
+ipcMain.handle('dairyflow:local:sales:save', (event, input: unknown) => {
+  assertTrustedSender(event.senderFrame?.url ?? '');
+  const request = milkSaleInputIpcSchema.parse(input);
+  return localStore().saveMilkSale({
+    milkType: request.milkType,
+    quantityLiters: request.quantityLiters,
+    rate: request.rate,
+    soldAt: request.soldAt,
+    ...(request.note !== undefined ? { note: request.note } : {}),
+  });
+});
+
+ipcMain.handle('dairyflow:local:sales:list', (event, input: unknown) => {
+  assertTrustedSender(event.senderFrame?.url ?? '');
+  const request = listMilkSalesIpcSchema.parse(input);
+  return localStore().listMilkSales(request.saleDate, request.limit);
 });
 
 ipcMain.handle('dairyflow:local:collections:voided', (event, input: unknown) => {
@@ -428,10 +521,10 @@ ipcMain.handle('dairyflow:printers:test-print', async (event, input: unknown) =>
   assertTrustedSender(event.senderFrame?.url ?? '');
   const { document } = printerTestIpcSchema.parse(input);
   const pageSize = document === 'RECEIPT'
-    ? { width: 50_800, height: 50_800 }
+    ? { width: 79_000, height: 150_000 }
     : { width: 148_000, height: 210_000 };
-  const label = document === 'RECEIPT' ? '2 × 2 inch receipt test' : 'A5 settlement test page';
-  const html = `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:${document === 'RECEIPT' ? '2in 2in' : '148mm 210mm'};margin:4mm}*{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#111;text-align:center;padding:12px}h1{font-size:16px;margin:10px 0}p{margin:4px}</style></head><body><h1>DairyFlow</h1><p>${label}</p><p>Printer setup check</p></body></html>`;
+  const label = document === 'RECEIPT' ? '79mm receipt test' : 'A5 settlement test page';
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:${document === 'RECEIPT' ? '79mm 150mm' : '148mm 210mm'};margin:4mm}*{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#111;text-align:center;padding:12px}h1{font-size:16px;margin:10px 0}p{margin:4px}</style></head><body><h1>DairyFlow</h1><p>${label}</p><p>Printer setup check</p></body></html>`;
   const printWindow = createPrintWindow();
   try {
     await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
@@ -464,7 +557,7 @@ ipcMain.handle('dairyflow:print:daily-receipt', async (event, input: unknown) =>
       printWindow.webContents.print({
         ...configuredPrinter,
         printBackground: true,
-        pageSize: { width: 50_800, height: 50_800 },
+        pageSize: { width: 79_000, height: 150_000 },
         margins: { marginType: 'none' },
       }, (success) => {
         if (!printWindow.isDestroyed()) printWindow.close();
@@ -481,7 +574,33 @@ ipcMain.handle('dairyflow:export:daily-receipt-pdf', async (event, input: unknow
   assertTrustedSender(event.senderFrame?.url ?? '');
   const model = receiptPrintIpcSchema.parse(input);
   const filename = `DairyFlow-${model.receiptNumber.replace(/[^A-Za-z0-9-]/g, '-')}.pdf`;
-  return exportPdf(renderDailyReceiptHtml(model), filename, { width: 2, height: 2 });
+  return exportPdf(renderDailyReceiptHtml(model), filename, { width: 79_000, height: 150_000 });
+});
+
+ipcMain.handle('dairyflow:print:milk-sale-receipt', async (event, input: unknown) => {
+  assertTrustedSender(event.senderFrame?.url ?? '');
+  const model = milkSaleReceiptPrintIpcSchema.parse(input);
+  const printWindow = createPrintWindow();
+  try {
+    await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(renderMilkSaleReceiptHtml(model))}`);
+    const configuredPrinter = await printerOptions('RECEIPT');
+    return await new Promise<boolean>((resolve) => {
+      printWindow.webContents.print({
+        ...configuredPrinter, printBackground: true, pageSize: { width: 79_000, height: 150_000 },
+        margins: { marginType: 'none' },
+      }, (success) => { if (!printWindow.isDestroyed()) printWindow.close(); resolve(success); });
+    });
+  } catch {
+    if (!printWindow.isDestroyed()) printWindow.close();
+    return false;
+  }
+});
+
+ipcMain.handle('dairyflow:export:milk-sale-pdf', async (event, input: unknown) => {
+  assertTrustedSender(event.senderFrame?.url ?? '');
+  const model = milkSaleReceiptPrintIpcSchema.parse(input);
+  const filename = `DairyFlow-Sale-${model.receiptNumber.replace(/[^A-Za-z0-9-]/g, '-')}.pdf`;
+  return exportPdf(renderMilkSaleReceiptHtml(model), filename, { width: 79_000, height: 150_000 });
 });
 
 ipcMain.handle('dairyflow:print:settlement', async (event, input: unknown) => {
@@ -493,7 +612,7 @@ ipcMain.handle('dairyflow:print:settlement', async (event, input: unknown) => {
     const configuredPrinter = await printerOptions('A5');
     return await new Promise<boolean>((resolve) => {
       printWindow.webContents.print({
-        ...configuredPrinter, printBackground: true, pageSize: { width: 148_000, height: 210_000 }, margins: { marginType: 'none' },
+        ...configuredPrinter, printBackground: true, pageSize: { width: 297_000, height: 210_000 }, margins: { marginType: 'none' },
       }, (success) => { if (!printWindow.isDestroyed()) printWindow.close(); resolve(success); });
     });
   } catch {
@@ -506,7 +625,22 @@ ipcMain.handle('dairyflow:export:settlement-pdf', async (event, input: unknown) 
   assertTrustedSender(event.senderFrame?.url ?? '');
   const model = settlementStatementPrintIpcSchema.parse(input);
   const filename = `DairyFlow-${model.billNumber.replace(/[^A-Za-z0-9-]/g, '-')}.pdf`;
-  return exportPdf(renderSettlementStatementHtml(model), filename, 'A5');
+  return exportPdf(renderSettlementStatementHtml(model), filename, 'A4-LANDSCAPE');
+});
+
+ipcMain.handle('dairyflow:export:loan-pdf', async (event, input: unknown) => {
+  assertTrustedSender(event.senderFrame?.url ?? '');
+  if (!activeContext || !['OWNER', 'MANAGER'].includes(activeContext.role)) throw new Error('Reduction records require owner or manager access');
+  const model = loanStatusPdfIpcSchema.parse(input);
+  const filename = `DairyFlow-Reduction-${model.loanCode.replace(/[^A-Za-z0-9-]/g, '-')}.pdf`;
+  return exportPdf(renderLoanStatusHtml(model), filename, 'A4');
+});
+
+ipcMain.handle('dairyflow:export:collection-report-pdf', async (event, input: unknown) => {
+  assertTrustedSender(event.senderFrame?.url ?? '');
+  const model = collectionReportPrintIpcSchema.parse(input);
+  const filename = `DairyFlow-Collections-${model.startsOn}-${model.endsOn}.pdf`;
+  return exportPdf(renderCollectionReportHtml(model), filename, 'A4-LANDSCAPE');
 });
 
 function createPrintWindow(): BrowserWindow {
@@ -518,7 +652,7 @@ function createPrintWindow(): BrowserWindow {
   });
 }
 
-async function exportPdf(html: string, filename: string, pageSize: 'A5' | { width: number; height: number }): Promise<'SAVED' | 'CANCELLED' | 'FAILED'> {
+async function exportPdf(html: string, filename: string, pageSize: 'A5' | 'A4' | 'A4-LANDSCAPE' | { width: number; height: number }): Promise<'SAVED' | 'CANCELLED' | 'FAILED'> {
   const printWindow = createPrintWindow();
   try {
     await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
@@ -528,7 +662,9 @@ async function exportPdf(html: string, filename: string, pageSize: 'A5' | { widt
     });
     if (choice.canceled || !choice.filePath) return 'CANCELLED';
     const pdf = await printWindow.webContents.printToPDF({
-      pageSize, printBackground: true, preferCSSPageSize: true, margins: { marginType: 'none' },
+      pageSize: pageSize === 'A4-LANDSCAPE' ? 'A4' : pageSize,
+      ...(pageSize === 'A4-LANDSCAPE' ? { landscape: true } : {}),
+      printBackground: true, preferCSSPageSize: true, margins: { marginType: 'none' },
     });
     await writeFile(choice.filePath, pdf);
     return 'SAVED';
@@ -556,14 +692,9 @@ ipcMain.handle('dairyflow:dairy:resolve', async (event, input: unknown) => {
   if (!baseUrl) throw new Error('Dairy lookup service is not configured');
   const url = new URL('/api/dairy/resolve', baseUrl);
   if (url.protocol !== 'https:') throw new Error('Dairy lookup service must use HTTPS');
-  const result = await fetch(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({ dairyCode }),
-    signal: AbortSignal.timeout(8000),
-  });
-  const body: unknown = await result.json().catch(() => null);
-  if (!result.ok) {
+  const result = await postJson(url, { dairyCode }, 8000);
+  const body = result.body;
+  if (result.statusCode < 200 || result.statusCode >= 300) {
     const message = body && typeof body === 'object' && 'error' in body && typeof body.error === 'string'
       ? body.error
       : 'Unable to verify this dairy code';
@@ -573,24 +704,16 @@ ipcMain.handle('dairyflow:dairy:resolve', async (event, input: unknown) => {
 });
 
 function installContentSecurityPolicy(): void {
-  const configuredOrigins = [process.env.VITE_SUPABASE_URL, process.env.VITE_CLOUDFLARE_API_BASE_URL]
-    .flatMap((value) => {
-      if (!value) return [];
-      try {
-        const url = new URL(value);
-        return url.protocol === 'https:' ? [url.origin] : [];
-      } catch {
-        return [];
-      }
-    });
   const development = Boolean(process.env.ELECTRON_RENDERER_URL);
-  const developmentSources = development ? " 'unsafe-eval' http://localhost:* ws://localhost:*" : '';
+  const developmentSources = development ? " 'unsafe-eval' 'unsafe-inline' http://localhost:* ws://localhost:*" : '';
   const policy = [
     "default-src 'self'",
-    "script-src 'self'" + developmentSources,
+    "script-src 'self' data:" + developmentSources,
+    "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
-    `connect-src 'self' ${configuredOrigins.join(' ')}${development ? ' http://localhost:* ws://localhost:*' : ''}`,
+    `font-src 'self' data:`,
+    `connect-src 'self' https://*.supabase.co wss://*.supabase.co${development ? ' http://localhost:* ws://localhost:*' : ''}`,
     "object-src 'none'",
     "base-uri 'self'",
     "frame-ancestors 'none'",
@@ -607,9 +730,9 @@ async function createWindow(): Promise<void> {
     minWidth: 960,
     minHeight: 680,
     backgroundColor: '#f6f8fb',
-    title: 'DairyFlow',
+    title: 'Gayatri Dudh Sankalen',
+    icon: app.isPackaged ? join(process.resourcesPath, 'dairyflow.ico') : join(app.getAppPath(), 'assets/dairyflow.ico'),
     webPreferences: {
-      preload: join(__dirname, '../preload/index.mjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -617,25 +740,192 @@ async function createWindow(): Promise<void> {
     },
   });
   window.webContents.on('will-navigate', (event, url) => {
-    if (!trustedSender(url)) event.preventDefault();
+    if (!trustedSender(url) && !isGayatriFrontendUrl(url)) event.preventDefault();
   });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  if (process.env.ELECTRON_RENDERER_URL) await window.loadURL(process.env.ELECTRON_RENDERER_URL);
-  else await window.loadFile(join(__dirname, '../renderer/index.html'));
+  await window.loadURL('gayatri://app/gayatri.html?desktopShell=1');
+}
+
+const ratesStorageKey = 'gayatri_rates_data';
+const ratesMigrationKey = 'gayatri_rates_dev_origin_migrated_v1';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function parseStoredRates(value: string | null): Record<string, unknown> | null {
+  if (!value) return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return isRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function mergeRateHistory(targetValue: string | null, sourceValue: string): string | null {
+  const source = parseStoredRates(sourceValue);
+  if (!source) return null;
+  const target = parseStoredRates(targetValue);
+  if (!target) return JSON.stringify(source);
+
+  const versions = new Map<string, Record<string, unknown>>();
+  const addVersions = (value: unknown, replace: boolean) => {
+    if (!Array.isArray(value)) return;
+    for (const candidate of value) {
+      if (!isRecord(candidate)) continue;
+      const effectiveDate = typeof candidate.effectiveDate === 'string' ? candidate.effectiveDate : '';
+      const id = typeof candidate.id === 'string' ? candidate.id : '';
+      const key = effectiveDate || id;
+      if (key && (replace || !versions.has(key))) versions.set(key, candidate);
+    }
+  };
+  addVersions(target.versions, false);
+  addVersions(source.versions, true);
+
+  return JSON.stringify({
+    ...target,
+    ...source,
+    versions: [...versions.values()].sort((left, right) => String(left.effectiveDate || '').localeCompare(String(right.effectiveDate || ''))),
+  });
+}
+
+async function loadUrlWithTimeout(window: BrowserWindow, url: string, timeoutMs = 5000): Promise<void> {
+  let timeout: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      window.loadURL(url),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => reject(new Error(`Timed out loading ${url}`)), timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+}
+
+async function migrateDevelopmentRateStorage(): Promise<void> {
+  isRateStorageMigrationActive = true;
+  const legacyServer = createServer((_request, response) => {
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    response.end('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>');
+  });
+  let ownsLegacyServer = false;
+  try {
+    await new Promise<void>((resolve, reject) => {
+      legacyServer.once('error', (error: NodeJS.ErrnoException) => {
+        if (error.code === 'EADDRINUSE') resolve();
+        else reject(error);
+      });
+      legacyServer.listen(5173, 'localhost', () => {
+        ownsLegacyServer = true;
+        resolve();
+      });
+    });
+
+    const migrationWindow = new BrowserWindow({
+      show: false,
+      width: 8,
+      height: 8,
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true },
+    });
+    try {
+      await loadUrlWithTimeout(migrationWindow, 'http://localhost:5173/gayatri-rate-migration.html');
+      const sourceValue = await migrationWindow.webContents.executeJavaScript(`localStorage.getItem(${JSON.stringify(ratesStorageKey)})`);
+      if (typeof sourceValue !== 'string' || !parseStoredRates(sourceValue)) return;
+
+      await loadUrlWithTimeout(migrationWindow, 'gayatri://app/storage-migration.html');
+      const targetState = await migrationWindow.webContents.executeJavaScript(`({ marker: localStorage.getItem(${JSON.stringify(ratesMigrationKey)}), rates: localStorage.getItem(${JSON.stringify(ratesStorageKey)}) })`);
+      if (targetState?.marker === '1') return;
+
+      const mergedValue = mergeRateHistory(typeof targetState?.rates === 'string' ? targetState.rates : null, sourceValue);
+      if (!mergedValue) return;
+      const script = `localStorage.setItem(${JSON.stringify(ratesStorageKey)}, ${JSON.stringify(mergedValue)}); localStorage.setItem(${JSON.stringify(ratesMigrationKey)}, '1');`;
+      await migrationWindow.webContents.executeJavaScript(script);
+    } finally {
+      if (!migrationWindow.isDestroyed()) migrationWindow.destroy();
+    }
+  } finally {
+    if (ownsLegacyServer) {
+      await new Promise<void>((resolve) => legacyServer.close(() => resolve()));
+    }
+    isRateStorageMigrationActive = false;
+  }
+}
+
+function registerGayatriProtocol(): void {
+  const frontendFile = app.isPackaged
+    ? join(process.resourcesPath, 'gayatri-frontend', 'gayatri.html')
+    : join(app.getAppPath(), '..', '..', 'packages', 'gayatri-frontend', 'assets', 'gayatri.html');
+  const protocolWithHandle = protocol as typeof protocol & {
+    handle?: (scheme: string, handler: (request: { url: string }) => Promise<Response>) => void;
+  };
+  if (typeof protocolWithHandle.handle === 'function') {
+    protocolWithHandle.handle('gayatri', async (request) => {
+      const url = new URL(request.url);
+      if (url.hostname !== 'app') return new Response('Not found', { status: 404 });
+      if (url.pathname === '/storage-migration.html') {
+        return new Response('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>', {
+          headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+        });
+      }
+      if (url.pathname !== '/gayatri.html') return new Response('Not found', { status: 404 });
+      try {
+        return new Response(await readFile(frontendFile), {
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        });
+      } catch {
+        return new Response('Gayatri Dudh Sankalen frontend is unavailable', { status: 500 });
+      }
+    });
+    return;
+  }
+
+  protocol.registerBufferProtocol('gayatri', (request, callback) => {
+    const url = new URL(request.url);
+    if (url.hostname !== 'app') {
+      callback({ mimeType: 'text/plain', data: Buffer.from('Not found'), statusCode: 404 });
+      return;
+    }
+    if (url.pathname === '/storage-migration.html') {
+      callback({ mimeType: 'text/html', data: Buffer.from('<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>') });
+      return;
+    }
+    if (url.pathname !== '/gayatri.html') {
+      callback({ mimeType: 'text/plain', data: Buffer.from('Not found'), statusCode: 404 });
+      return;
+    }
+    void readFile(frontendFile).then((data) => {
+      callback({ mimeType: 'text/html', charset: 'utf-8', data });
+    }).catch(() => {
+      callback({ mimeType: 'text/plain', data: Buffer.from('Gayatri Dudh Sankalen frontend is unavailable'), statusCode: 500 });
+    });
+  });
 }
 
 app.whenReady().then(async () => {
   app.setAppUserModelId('com.dairyflow.desktop');
   installContentSecurityPolicy();
   await openLocalDatabase();
+  registerGayatriProtocol();
+  try {
+    await migrateDevelopmentRateStorage();
+  } catch (error) {
+    console.warn('Could not import rate settings from the earlier Windows app origin', error);
+  }
   await createWindow();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) void createWindow();
   });
+}).catch((error: unknown) => {
+  const message = error instanceof Error ? error.message : String(error);
+  console.error('DairyFlow failed to start', error);
+  dialog.showErrorBox('DairyFlow could not start', message);
+  app.quit();
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (process.platform !== 'darwin' && !isRateStorageMigrationActive) app.quit();
 });
 
 app.on('before-quit', () => {

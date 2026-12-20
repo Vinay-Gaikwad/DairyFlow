@@ -1,0 +1,60 @@
+.milk-sales-panel {
+  display: grid;
+  gap: 18px;
+  padding: 24px;
+  margin-top: 24px;
+  border: 1px solid #e5eaf2;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(28 45 79 / 5%);
+}
+.milk-sales-heading,
+.milk-sales-recent-head,
+.milk-sale-row,
+.milk-sale-receipt-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.milk-sales-heading h2 { margin: 5px 0 0; color: #18253e; font-size: 22px; }
+.milk-sales-heading p { margin: 6px 0 0; color: #77849a; }
+.milk-sales-panel .eyebrow { color: #7c8aa1; font-size: 11px; font-weight: 800; letter-spacing: .12em; }
+.milk-sales-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.milk-sales-summary article { display: grid; gap: 8px; padding: 15px; border: 1px solid #e9edf4; border-radius: 12px; background: #f8f9fc; }
+.milk-sales-summary article span,
+.milk-sale-row small,
+.milk-sales-recent-head span { color: #8491a5; font-size: 12px; }
+.milk-sales-summary article strong { color: #26344d; font-size: 19px; }
+.milk-sales-layout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(280px, .8fr); gap: 22px; }
+.milk-sale-form { display: grid; align-content: start; gap: 14px; }
+.milk-type-options { display: flex; gap: 10px; }
+.milk-type-options button { min-height: 42px; padding: 0 16px; border: 1px solid #dfe5ef; border-radius: 10px; background: white; color: #53627b; font-weight: 700; }
+.milk-type-options button.active { border-color: #657cff; background: #f0f3ff; color: #365cf5; }
+.milk-sale-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.milk-sale-fields label { display: grid; gap: 7px; color: #526078; font-size: 13px; font-weight: 700; }
+.milk-sale-fields input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid #dfe5ef; border-radius: 9px; color: #25334a; font: inherit; }
+.milk-sale-fields .sale-note-field { grid-column: 1 / -1; }
+.milk-sale-time { margin: 0; color: #8491a5; font-size: 12px; }
+.milk-sale-save { justify-self: start; }
+.milk-sales-recent { min-width: 0; padding: 16px; border: 1px solid #e9edf4; border-radius: 13px; background: #fbfcfe; }
+.milk-sales-recent-head { padding-bottom: 10px; border-bottom: 1px solid #e8edf4; }
+.milk-sales-recent-head h3 { margin: 0; color: #34425b; font-size: 15px; }
+.milk-sale-row { min-height: 62px; border-bottom: 1px solid #edf0f5; }
+.milk-sale-row > div { display: grid; min-width: 0; gap: 4px; }
+.milk-sale-row strong { overflow: hidden; color: #42516a; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.milk-sale-row b { color: #26344d; font-size: 13px; }
+.milk-sale-empty { display: grid; justify-items: center; gap: 8px; padding: 36px 10px; color: #8c98aa; font-size: 13px; }
+.milk-sale-receipt { display: grid; gap: 12px; padding: 16px; border: 1px solid #dfe8e3; border-radius: 13px; background: #f5faf7; }
+.milk-sale-receipt > div:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; color: #3d6852; }
+.milk-sale-receipt iframe { width: 100%; height: 340px; border: 1px solid #e2e8e4; border-radius: 8px; background: white; }
+.milk-sale-receipt-actions { justify-content: flex-end; flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .milk-sales-panel { padding: 16px; }
+  .milk-sales-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .milk-sales-layout { grid-template-columns: 1fr; }
+}
+@media (max-width: 420px) {
+  .milk-sale-fields { grid-template-columns: 1fr; }
+  .milk-sale-fields .sale-note-field { grid-column: auto; }
+}

@@ -3,6 +3,8 @@ packages:
   - packages/*
   - cloudflare/worker
 
+virtualStoreDir: ../p
+
 allowBuilds:
   electron: true
   electron-winstaller: false
