@@ -6,6 +6,7 @@ node_modules/
 /android-test-screen.png
 /Clear-Operational-Data-*.sql
 /final_rele/
+/cloudflare/worker/public/
 /tmp/
 /win7-test-vm/
 dist/

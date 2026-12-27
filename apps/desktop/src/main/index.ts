@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, protocol, safeStorage, session } from 'electron';
-import { readFile, rename, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, rename, writeFile, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -9,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 import { LocalDairyStore, type CollectionSnapshot, type LocalSqliteDriver, type MilkSaleSnapshot } from '@dairyflow/database/local-store';
-import { renderCollectionReportHtml, renderDailyReceiptHtml, renderLoanStatusHtml, renderMilkSaleReceiptHtml, renderSettlementStatementHtml } from '@dairyflow/printing';
+import { renderCollectionReportHtml, renderDailyReceiptHtml, renderLoanStatusHtml, renderMilkSaleReceiptHtml, renderSettlementStatementHtml, settlementStatementPageSize, RECEIPT_PAGE_SIZE } from '@dairyflow/printing';
 import {
   collectionInputIpcSchema,
   collectionReportPrintIpcSchema,
@@ -53,6 +54,7 @@ protocol.registerSchemesAsPrivileged([{
 }]);
 const databaseKeyName = 'dairyflow.database-key';
 const defaultPrinterSettings = { dailyReceiptPrinter: null, settlementPrinter: null, silentPrintEnabled: false } as const;
+const remoteGayatriFrontendUrl = 'https://dairyflow-api.vinayvikasgaikwad.workers.dev/app/gayatri.html';
 let localDatabase: LocalDatabase | null = null;
 let localDatabaseReady = false;
 let localDatabaseError: string | null = null;
@@ -74,6 +76,34 @@ function isGayatriFrontendUrl(url: string): boolean {
 
 function assertTrustedSender(url: string): void {
   if (!trustedSender(url) && !isGayatriFrontendUrl(url)) throw new Error('Untrusted IPC sender');
+}
+
+async function loadGayatriFrontend(): Promise<Buffer> {
+  const bundledPath = app.isPackaged
+    ? join(process.resourcesPath, 'gayatri-frontend', 'gayatri.html')
+    : join(app.getAppPath(), '..', '..', 'packages', 'gayatri-frontend', 'assets', 'gayatri.html');
+  const cachedPath = join(app.getPath('userData'), 'gayatri-frontend.html');
+  const isCompatibleFrontend = (html: string) => html.includes('<!DOCTYPE html>') && html.includes('app-startup')
+    && html.includes('<meta name="gayatri-receipt-layout" content="75x90-v2">')
+    && html.includes('<meta name="gayatri-collection-date" content="v1">');
+  try {
+    const response = await fetch(remoteGayatriFrontendUrl, { signal: AbortSignal.timeout(6_000) });
+    if (!response.ok) throw new Error(`Frontend update returned ${response.status}`);
+    const source = Buffer.from(await response.arrayBuffer());
+    const html = source.toString('utf8');
+    if (source.length < 10_000 || source.length > 5_000_000 || !isCompatibleFrontend(html)) {
+      throw new Error('Frontend update did not pass validation');
+    }
+    await mkdir(app.getPath('userData'), { recursive: true });
+    await writeFile(cachedPath, source, { mode: 0o600 });
+    return source;
+  } catch {
+    try {
+      const cached = await readFile(cachedPath);
+      if (isCompatibleFrontend(cached.toString('utf8'))) return cached;
+    } catch { /* Use the bundled frontend when no compatible cache exists. */ }
+    return readFile(bundledPath);
+  }
 }
 
 const secureStorePath = () => join(app.getPath('userData'), 'secure-storage.json');
@@ -521,10 +551,10 @@ ipcMain.handle('dairyflow:printers:test-print', async (event, input: unknown) =>
   assertTrustedSender(event.senderFrame?.url ?? '');
   const { document } = printerTestIpcSchema.parse(input);
   const pageSize = document === 'RECEIPT'
-    ? { width: 79_000, height: 150_000 }
+    ? { width: 75_000, height: 90_000 }
     : { width: 148_000, height: 210_000 };
-  const label = document === 'RECEIPT' ? '79mm receipt test' : 'A5 settlement test page';
-  const html = `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:${document === 'RECEIPT' ? '79mm 150mm' : '148mm 210mm'};margin:4mm}*{box-sizing:border-box}body{font:12px Arial,sans-serif;color:#111;text-align:center;padding:12px}h1{font-size:16px;margin:10px 0}p{margin:4px}</style></head><body><h1>DairyFlow</h1><p>${label}</p><p>Printer setup check</p></body></html>`;
+  const label = document === 'RECEIPT' ? '75mm receipt test' : 'A5 settlement test page';
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>@page{size:${document === 'RECEIPT' ? '75mm 90mm' : '148mm 210mm'};margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}body{font:12px Arial,sans-serif;color:#111;text-align:center}h1{font-size:16px;margin:4px 0}p{margin:4px}</style></head><body><h1>DairyFlow</h1><p>${label}</p><p>Printer setup check</p></body></html>`;
   const printWindow = createPrintWindow();
   try {
     await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
@@ -557,7 +587,7 @@ ipcMain.handle('dairyflow:print:daily-receipt', async (event, input: unknown) =>
       printWindow.webContents.print({
         ...configuredPrinter,
         printBackground: true,
-        pageSize: { width: 79_000, height: 150_000 },
+        pageSize: RECEIPT_PAGE_SIZE, scaleFactor: 100,
         margins: { marginType: 'none' },
       }, (success) => {
         if (!printWindow.isDestroyed()) printWindow.close();
@@ -574,7 +604,7 @@ ipcMain.handle('dairyflow:export:daily-receipt-pdf', async (event, input: unknow
   assertTrustedSender(event.senderFrame?.url ?? '');
   const model = receiptPrintIpcSchema.parse(input);
   const filename = `DairyFlow-${model.receiptNumber.replace(/[^A-Za-z0-9-]/g, '-')}.pdf`;
-  return exportPdf(renderDailyReceiptHtml(model), filename, { width: 79_000, height: 150_000 });
+  return exportPdf(renderDailyReceiptHtml(model), filename, RECEIPT_PAGE_SIZE);
 });
 
 ipcMain.handle('dairyflow:print:milk-sale-receipt', async (event, input: unknown) => {
@@ -586,7 +616,7 @@ ipcMain.handle('dairyflow:print:milk-sale-receipt', async (event, input: unknown
     const configuredPrinter = await printerOptions('RECEIPT');
     return await new Promise<boolean>((resolve) => {
       printWindow.webContents.print({
-        ...configuredPrinter, printBackground: true, pageSize: { width: 79_000, height: 150_000 },
+        ...configuredPrinter, printBackground: true, pageSize: RECEIPT_PAGE_SIZE, scaleFactor: 100,
         margins: { marginType: 'none' },
       }, (success) => { if (!printWindow.isDestroyed()) printWindow.close(); resolve(success); });
     });
@@ -600,7 +630,7 @@ ipcMain.handle('dairyflow:export:milk-sale-pdf', async (event, input: unknown) =
   assertTrustedSender(event.senderFrame?.url ?? '');
   const model = milkSaleReceiptPrintIpcSchema.parse(input);
   const filename = `DairyFlow-Sale-${model.receiptNumber.replace(/[^A-Za-z0-9-]/g, '-')}.pdf`;
-  return exportPdf(renderMilkSaleReceiptHtml(model), filename, { width: 79_000, height: 150_000 });
+  return exportPdf(renderMilkSaleReceiptHtml(model), filename, RECEIPT_PAGE_SIZE);
 });
 
 ipcMain.handle('dairyflow:print:settlement', async (event, input: unknown) => {
@@ -610,9 +640,10 @@ ipcMain.handle('dairyflow:print:settlement', async (event, input: unknown) => {
   try {
     await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(renderSettlementStatementHtml(model))}`);
     const configuredPrinter = await printerOptions('A5');
+    const pageSize = settlementStatementPageSize(model);
     return await new Promise<boolean>((resolve) => {
       printWindow.webContents.print({
-        ...configuredPrinter, printBackground: true, pageSize: { width: 297_000, height: 210_000 }, margins: { marginType: 'none' },
+        ...configuredPrinter, printBackground: true, pageSize, margins: { marginType: 'none' },
       }, (success) => { if (!printWindow.isDestroyed()) printWindow.close(); resolve(success); });
     });
   } catch {
@@ -625,7 +656,7 @@ ipcMain.handle('dairyflow:export:settlement-pdf', async (event, input: unknown) 
   assertTrustedSender(event.senderFrame?.url ?? '');
   const model = settlementStatementPrintIpcSchema.parse(input);
   const filename = `DairyFlow-${model.billNumber.replace(/[^A-Za-z0-9-]/g, '-')}.pdf`;
-  return exportPdf(renderSettlementStatementHtml(model), filename, 'A4-LANDSCAPE');
+  return exportPdf(renderSettlementStatementHtml(model), filename, settlementStatementPageSize(model));
 });
 
 ipcMain.handle('dairyflow:export:loan-pdf', async (event, input: unknown) => {
@@ -652,26 +683,100 @@ function createPrintWindow(): BrowserWindow {
   });
 }
 
-async function exportPdf(html: string, filename: string, pageSize: 'A5' | 'A4' | 'A4-LANDSCAPE' | { width: number; height: number }): Promise<'SAVED' | 'CANCELLED' | 'FAILED'> {
+const gayatriPrintHtmlSchema = z.object({
+  html: z.string().min(1).max(20_000_000),
+  kind: z.enum(['receipt', 'roll']),
+});
+
+let gayatriDocumentBusy = false;
+
+// File loading avoids URL length limits for large batches of farmer bills.
+async function withPrintDocument<T>(html: string, action: (window: BrowserWindow) => Promise<T>): Promise<T> {
+  const directory = await mkdtemp(join(tmpdir(), 'gayatri-print-'));
   const printWindow = createPrintWindow();
   try {
-    await printWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
-    const choice = await dialog.showSaveDialog({
+    const file = join(directory, 'document.html');
+    await writeFile(file, html, 'utf8');
+    await printWindow.loadFile(file);
+    await Promise.race([
+      printWindow.webContents.executeJavaScript('document.fonts ? document.fonts.ready.then(() => true) : true'),
+      new Promise<void>((resolve) => setTimeout(resolve, 5000)),
+    ]);
+    return await action(printWindow);
+  } finally {
+    if (!printWindow.isDestroyed()) printWindow.destroy();
+    await rm(directory, { recursive: true, force: true }).catch((error) => console.warn('Print cleanup failed', error));
+  }
+}
+
+ipcMain.handle('gayatri:print-html', async (event, input: unknown) => {
+  if (!isGayatriFrontendUrl(event.senderFrame?.url ?? '')) throw new Error('Untrusted print request');
+  const { html, kind } = gayatriPrintHtmlSchema.parse(input);
+  if (gayatriDocumentBusy) return false;
+  gayatriDocumentBusy = true;
+  try {
+    return await withPrintDocument(html, (printWindow) => new Promise<boolean>((resolve) => {
+      const timeout = setTimeout(() => resolve(false), 180_000);
+      printWindow.webContents.print({
+        printBackground: true,
+        margins: { marginType: 'none' },
+        pageSize: kind === 'receipt' ? RECEIPT_PAGE_SIZE : 'A4',
+        ...(kind === 'receipt' ? { scaleFactor: 100 } : {}),
+      }, (success, reason) => {
+        clearTimeout(timeout);
+        if (!success) console.warn('Gayatri print failed', reason);
+        resolve(success);
+      });
+    }));
+  } catch (error) {
+    console.warn('Gayatri print failed', error);
+    return false;
+  } finally {
+    gayatriDocumentBusy = false;
+  }
+});
+
+ipcMain.handle('gayatri:export-pdf', async (event, input: unknown) => {
+  if (!isGayatriFrontendUrl(event.senderFrame?.url ?? '')) throw new Error('Untrusted PDF request');
+  const { html, filename, kind } = z.object({
+    html: z.string().min(1).max(20_000_000),
+    filename: z.string().min(1).max(150),
+    kind: z.enum(['receipt', 'roll']).default('roll'),
+  }).parse(input);
+  const safeName = filename.replace(/[^A-Za-z0-9._-]/g, '-').replace(/^\.+/, '');
+  if (gayatriDocumentBusy) return 'FAILED';
+  gayatriDocumentBusy = true;
+  try {
+    return await exportPdf(html, safeName.endsWith('.pdf') ? safeName : `${safeName}.pdf`, kind === 'receipt' ? RECEIPT_PAGE_SIZE : 'A4');
+  } finally {
+    gayatriDocumentBusy = false;
+  }
+});
+
+async function exportPdf(html: string, filename: string, pageSize: 'A5' | 'A4' | 'A4-LANDSCAPE' | { width: number; height: number }): Promise<'SAVED' | 'CANCELLED' | 'FAILED'> {
+  try {
+    const options: Electron.SaveDialogOptions = {
       defaultPath: join(app.getPath('documents'), filename),
       filters: [{ name: 'PDF document', extensions: ['pdf'] }],
-    });
+    };
+    const parent = BrowserWindow.getFocusedWindow();
+    const choice = parent ? await dialog.showSaveDialog(parent, options) : await dialog.showSaveDialog(options);
     if (choice.canceled || !choice.filePath) return 'CANCELLED';
-    const pdf = await printWindow.webContents.printToPDF({
-      pageSize: pageSize === 'A4-LANDSCAPE' ? 'A4' : pageSize,
+    const pdf = await withPrintDocument(html, (printWindow) => printWindow.webContents.printToPDF({
+      pageSize: typeof pageSize === 'object' && pageSize.width === RECEIPT_PAGE_SIZE.width && pageSize.height === RECEIPT_PAGE_SIZE.height
+        ? { width: 75 / 25.4, height: 90 / 25.4 }
+        : pageSize === 'A4-LANDSCAPE' ? 'A4' : typeof pageSize === 'object'
+          ? { width: pageSize.width / 25400, height: pageSize.height / 25400 } : pageSize,
       ...(pageSize === 'A4-LANDSCAPE' ? { landscape: true } : {}),
-      printBackground: true, preferCSSPageSize: true, margins: { marginType: 'none' },
-    });
+      printBackground: true, preferCSSPageSize: true,
+      margins: { top: 0, bottom: 0, left: 0, right: 0 },
+    }));
+    if (!pdf.length) throw new Error('PDF output was empty');
     await writeFile(choice.filePath, pdf);
     return 'SAVED';
-  } catch {
+  } catch (error) {
+    console.warn('PDF export failed', error);
     return 'FAILED';
-  } finally {
-    if (!printWindow.isDestroyed()) printWindow.close();
   }
 }
 
@@ -737,6 +842,7 @@ async function createWindow(): Promise<void> {
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
+      preload: join(__dirname, '../preload/gayatri-print.cjs'),
     },
   });
   window.webContents.on('will-navigate', (event, url) => {
@@ -854,9 +960,6 @@ async function migrateDevelopmentRateStorage(): Promise<void> {
 }
 
 function registerGayatriProtocol(): void {
-  const frontendFile = app.isPackaged
-    ? join(process.resourcesPath, 'gayatri-frontend', 'gayatri.html')
-    : join(app.getAppPath(), '..', '..', 'packages', 'gayatri-frontend', 'assets', 'gayatri.html');
   const protocolWithHandle = protocol as typeof protocol & {
     handle?: (scheme: string, handler: (request: { url: string }) => Promise<Response>) => void;
   };
@@ -871,7 +974,7 @@ function registerGayatriProtocol(): void {
       }
       if (url.pathname !== '/gayatri.html') return new Response('Not found', { status: 404 });
       try {
-        return new Response(await readFile(frontendFile), {
+        return new Response((await loadGayatriFrontend()).toString('utf8'), {
           headers: { 'content-type': 'text/html; charset=utf-8' },
         });
       } catch {
@@ -895,7 +998,7 @@ function registerGayatriProtocol(): void {
       callback({ mimeType: 'text/plain', data: Buffer.from('Not found'), statusCode: 404 });
       return;
     }
-    void readFile(frontendFile).then((data) => {
+    void loadGayatriFrontend().then((data) => {
       callback({ mimeType: 'text/html', charset: 'utf-8', data });
     }).catch(() => {
       callback({ mimeType: 'text/plain', data: Buffer.from('Gayatri Dudh Sankalen frontend is unavailable'), statusCode: 500 });

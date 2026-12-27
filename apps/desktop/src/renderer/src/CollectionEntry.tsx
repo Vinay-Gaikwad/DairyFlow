@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, Check, Download, LoaderCircle, Milk, Pencil, Printer, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { AlertCircle, Check, Download, LoaderCircle, Milk, Printer, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import { sumMoney } from '@dairyflow/domain';
 import { displayReceiptNumber, formatInr, systemLocalDateTime } from '@dairyflow/utils';
 import { collectionDraftStorageSchema, localCollectionInputSchema } from '@dairyflow/validation';
@@ -464,7 +464,7 @@ export function CollectionEntry({ session }: { session: DairySession }) {
           <div className="receipt-dialog-card">
             <div className="receipt-dialog-head"><span className="receipt-success-icon"><Check size={19} /></span><div><h2>Collection saved</h2><p>{receipt.syncStatus === 'PENDING' ? 'The receipt is ready. Sync will retry when a connection is available.' : 'The entry is saved on this device.'}</p></div><button className="icon-button" onClick={() => { setReceipt(null); setMessage(''); window.setTimeout(() => searchRef.current?.focus(), 50); }} aria-label="Close receipt"><X size={18} /></button></div>
             <div className="receipt-dialog-body">
-              <iframe title="79 by 150 millimeter receipt preview" className="receipt-preview" sandbox="" srcDoc={renderDailyReceiptHtml(receiptModel)} />
+              <iframe title="75 by 90 millimeter receipt preview" className="receipt-preview" sandbox="" srcDoc={renderDailyReceiptHtml(receiptModel)} />
               <div className="receipt-summary"><span>Receipt number<strong>{displayReceiptNumber(receipt.receiptNumber)}</strong></span><span>Reduction<strong>{formatInr(sumMoney([receipt.reduction, receipt.loanRecovery]))}</strong></span><span>Net payable<strong>{formatInr(receipt.netAmount)}</strong></span></div>
             </div>
             <div className="receipt-dialog-actions"><button className="secondary-button" onClick={() => { setReceipt(null); setMessage(''); window.setTimeout(() => searchRef.current?.focus(), 50); }}>Close and enter next</button><button className="secondary-button" onClick={() => void exportPdf()}><Download size={15} /> Save PDF</button><button className="primary-button" onClick={() => void print()}><Printer size={16} /> Print receipt</button></div>
@@ -489,7 +489,7 @@ export function CollectionEntry({ session }: { session: DairySession }) {
         {recentCollections.length ? <div className="recent-collection-list">{recentCollections.map((row) => <article className={`recent-collection-row ${row.voidedAt ? 'is-voided' : ''}`} key={row.id}>
           <div className="recent-collection-main"><strong>{displayReceiptNumber(row.receiptNumber)} · {row.customerCode} · {row.customerName}</strong><small>{row.shift === 'MORNING' ? 'Morning' : 'Evening'} · {row.milkType} · {row.quantityLiters} L · FAT {row.fat} · {displayTime12(row.collectionTime)}</small></div>
           <div className="recent-collection-total"><strong>{formatInr(row.netAmount)}</strong>{row.voidedAt ? <small>Voided</small> : null}</div>
-          {!row.voidedAt && <div className="recent-collection-actions"><button className="secondary-button" disabled={!navigator.onLine || row.syncStatus !== 'SYNCED' || !['OWNER', 'MANAGER'].includes(session.role)} onClick={() => { setRecentAction({ row, mode: 'edit' }); setRecentActionReason(''); }}><Pencil size={13} /> Edit</button><button className="danger-button" disabled={!navigator.onLine || row.syncStatus !== 'SYNCED' || !['OWNER', 'MANAGER'].includes(session.role)} onClick={() => { setRecentAction({ row, mode: 'delete' }); setRecentActionReason(''); }}><Trash2 size={13} /> Delete</button></div>}
+          {!row.voidedAt && <div className="recent-collection-actions"><button className="danger-button" disabled={!navigator.onLine || row.syncStatus !== 'SYNCED' || !['OWNER', 'MANAGER'].includes(session.role)} onClick={() => { setRecentAction({ row, mode: 'delete' }); setRecentActionReason(''); }}><Trash2 size={13} /> Delete</button></div>}
         </article>)}</div> : <div className="empty-state"><strong>No collections saved today</strong><p>Entries you save will appear here with correction and delete actions.</p></div>}
         {recentCollections.some((row) => row.syncStatus !== 'SYNCED' && !row.voidedAt) && <p className="muted-copy">Pending entries must sync before they can be edited or deleted.</p>}
       </section>

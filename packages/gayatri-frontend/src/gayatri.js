@@ -155,6 +155,11 @@
             populateFinancialYearSelect(window.gayatriFinancialYears || []);
 
             if (!dairyFormDefaultsInitialized) {
+                const collectionDate = document.getElementById('collection-date');
+                if (collectionDate) {
+                    collectionDate.value = localDateIso(new Date());
+                    collectionDate.max = collectionDate.value;
+                }
                 setDefaultReportDates();
                 setDefaultRateDates();
                 selectMilkType('म्हैस');
@@ -347,6 +352,9 @@
         }
 
         function changeShift(shiftVal) {
+            if (currentShift !== shiftVal && document.getElementById('editing-collection-id')?.value) {
+                resetMilkCollectionEntryForm();
+            }
             currentShift = shiftVal;
             updateShiftBadges();
             renderRecentCollections();
@@ -516,7 +524,10 @@
                 activeBtn.className = "savings-subtab-btn px-4 py-2 rounded-md text-xs font-bold bg-[#1a5f7a] text-white shadow transition";
             }
 
-            if (subTabId === 'individual-savings') renderIndividualSavingsDetails();
+            if (subTabId === 'individual-savings') {
+                populateFarmerDropdowns();
+                renderIndividualSavingsDetails();
+            }
             else if (subTabId === 'total-savings') renderTotalSavingsSummary();
         }
 
@@ -595,7 +606,7 @@
             const savingsDed = parseFloat(document.getElementById('form-savings-ded').value) || 0;
             const loanDed = parseFloat(document.getElementById('form-loan-ded').value) || 0;
 
-            const cfg = rateFormulaForDate(localDateIso(new Date()), milkType);
+            const cfg = rateFormulaForDate(selectedCollectionDate(), milkType);
             const measurementsEntered = String(fatInput.value || '').trim() !== '' && String(snfInput.value || '').trim() !== '';
             const calculatedRate = measurementsEntered ? calculateRateFromFormula(cfg, fat, snf) : 0;
 
@@ -618,15 +629,22 @@
             }
 
             const now = new Date();
-            const todayDate = now.toLocaleDateString('en-GB');
-            const todayIso = localDateIso(now);
+            const selectedIso = selectedCollectionDate();
+            if (!selectedIso || selectedIso > localDateIso(now)) {
+                return showToast('कृपया वैध संकलन तारीख निवडा.', 'danger');
+            }
+            const year = window.gayatriCurrentFinancialYear;
+            if (year?.start_date && year?.end_date && (selectedIso < year.start_date || selectedIso > year.end_date)) {
+                return showToast('या तारखेसाठी संबंधित आर्थिक वर्ष निवडा.', 'warning');
+            }
+            const collectionDate = selectedIso.split('-').reverse().join('/');
             const milkType = document.getElementById('form-milk-type').value;
             const editingId = document.getElementById('editing-collection-id') ? document.getElementById('editing-collection-id').value : '';
             const shiftKey = (value) => /संध्या|evening/i.test(String(value || '')) ? 'evening' : 'morning';
             const typeKey = (value) => /गाय|cow/i.test(String(value || '')) ? 'cow' : 'buffalo';
             const duplicateSlot = collections.some((entry) => String(entry.id) !== String(editingId)
                 && String(entry.farmerCode) === String(farmerCode)
-                && dairyDateIso(entry.date) === todayIso
+                && dairyDateIso(entry.date) === selectedIso
                 && shiftKey(entry.shift) === shiftKey(currentShift)
                 && typeKey(entry.milkType) === typeKey(milkType));
             if (duplicateSlot) {
@@ -654,7 +672,10 @@
             if (editingId) {
                 const existingIndex = collections.findIndex(c => c.id == editingId);
                 if (existingIndex !== -1) {
-                    collections[existingIndex] = { id: Number(editingId), date: todayDate, time: currentTime, shift: currentShift, farmerCode, farmerName, milkType, liters, fat, snf, rate, gross, savingsDed, loanDed, net };
+                    const previous = collections[existingIndex];
+                    const updated = { ...previous, date: collectionDate, shift: currentShift, farmerCode, farmerName, milkType, liters, fat, snf, rate, gross, savingsDed, loanDed, net };
+                    reconcileCollectionFinances(previous, updated);
+                    collections[existingIndex] = updated;
                     showToast("दूध नोंदणी अपडेट केली!", "success");
                 }
                 document.getElementById('editing-collection-id').value = '';
@@ -662,27 +683,16 @@
                 if (btnSaveText) btnSaveText.innerText = 'जतन करा व पावती छापा';
             } else {
                 const farmerForSms = farmers.find(f => f.code === farmerCode);
-                const entry = { id: Date.now(), date: todayDate, time: currentTime, shift: currentShift, farmerCode, farmerName, farmerPhone: farmerForSms?.phone || '', milkType, liters, fat, snf, rate, gross, savingsDed, loanDed, net, smsNotify: true };
+                const entry = { id: Date.now(), date: collectionDate, time: currentTime, shift: currentShift, farmerCode, farmerName, farmerPhone: farmerForSms?.phone || '', milkType, liters, fat, snf, rate, gross, savingsDed, loanDed, net, smsNotify: true };
                 collections.push(entry);
-
-                const farmer = collectionFarmer;
-                if (farmer) {
-                    farmer.savingsBalance = (farmer.savingsBalance || 0) + savingsDed;
-                    if (loanDed > 0) {
-                        farmer.loanBalance = Math.max(0, (farmer.loanBalance || 0) - loanDed);
-                        loans.push({ id: Date.now(), collectionId: entry.id, farmerCode: farmer.code, date: todayDate, type: 'कपात', amount: loanDed, note: 'दूध बिलातून कर्ज/अ‍ॅडव्हान्स कपात' });
-                        localStorage.setItem(STORAGE_KEY_LOANS, JSON.stringify(loans));
-                    }
-                    localStorage.setItem(STORAGE_KEY_FARMERS, JSON.stringify(farmers));
-                }
-                triggerReceiptPrint(entry, farmer);
+                reconcileCollectionFinances(null, entry);
+                triggerReceiptPrint(entry, collectionFarmer);
                 showToast("दूध नोंदणी यशस्वीरित्या जतन केली!", "success");
             }
 
             localStorage.setItem(STORAGE_KEY_COLLECTIONS, JSON.stringify(collections));
 
-            renderRecentCollections();
-            renderDailySummary();
+            refreshCollectionDependents();
 
             document.getElementById('form-farmer-code').value = '';
             document.getElementById('form-farmer-name').value = '';
@@ -695,8 +705,15 @@
         }
 
         function editCollection(id) {
-            const item = collections.find(c => c.id === id);
+            const item = collections.find(c => String(c.id) === String(id));
             if (!item) return;
+
+            const dateInput = document.getElementById('collection-date');
+            if (dateInput) dateInput.value = dairyDateIso(item.date) || selectedCollectionDate();
+            if (item.shift && item.shift !== currentShift) {
+                document.getElementById('header-shift-select').value = item.shift;
+                changeShift(item.shift);
+            }
 
             let editingInput = document.getElementById('editing-collection-id');
             if (!editingInput) {
@@ -723,19 +740,31 @@
             showToast("नोंदणी एडिट करण्यासाठी फॉर्ममध्ये लोड केली आहे", "warning");
         }
 
+        function selectedCollectionDate() {
+            return document.getElementById('collection-date')?.value || localDateIso(new Date());
+        }
+
+        function changeCollectionDate() {
+            const input = document.getElementById('collection-date');
+            const today = localDateIso(new Date());
+            if (!input.value || input.value > today) input.value = today;
+            resetMilkCollectionEntryForm();
+            renderRecentCollections();
+        }
+
         function renderRecentCollections() {
             const tbody = document.getElementById('recent-collection-tbody');
             tbody.innerHTML = '';
-            const today = new Date().toLocaleDateString('en-GB');
-            const todaysEntries = collections.filter(c => c.date === today && c.shift === currentShift);
-            document.getElementById('collection-count-badge').innerText = `एकूण: ${todaysEntries.length} संकलन`;
+            const selectedDate = selectedCollectionDate();
+            const selectedEntries = collections.filter(c => dairyDateIso(c.date) === selectedDate && c.shift === currentShift);
+            document.getElementById('collection-count-badge').innerText = `एकूण: ${selectedEntries.length} संकलन`;
 
-            if (todaysEntries.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="10" class="p-4 text-center text-gray-400">आज या सत्रात कोणतीही नोंद नाही</td></tr>`;
+            if (selectedEntries.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="10" class="p-4 text-center text-gray-400">निवडलेल्या तारखेस या सत्रात कोणतीही नोंद नाही</td></tr>`;
                 return;
             }
 
-            todaysEntries.slice().reverse().forEach(item => {
+            selectedEntries.slice().reverse().forEach(item => {
                 const tr = document.createElement('tr');
                 tr.className = 'hover:bg-gray-50';
                 tr.innerHTML = `
@@ -749,8 +778,9 @@
                     <td class="p-3 font-semibold text-red-600">₹${(item.loanDed || 0).toFixed(2)}</td>
                     <td class="p-3 font-bold text-green-700">₹${item.net.toFixed(2)}</td>
                     <td class="p-3 text-right space-x-1">
+                        <button type="button" data-onclick="editCollection('${escapeHtml(String(item.id))}')" class="rounded border border-teal-200 px-2 py-1 text-xs font-semibold text-teal-700" title="नोंद संपादित करा">एडिट</button>
                         <button type="button" data-onclick="printCollectionReceiptById(${item.id})" class="inline-flex items-center gap-1 rounded border border-teal-200 px-2 py-1 text-xs font-semibold text-teal-700 hover:bg-teal-50 hover:text-teal-900" title="पावती छापा (Print receipt)" aria-label="पावती छापा"><i class="fa-solid fa-print"></i><span>प्रिंट</span></button>
-                        <button data-onclick="editCollection(${item.id})" class="text-blue-600 hover:text-blue-800 p-1" title="संपादित करा (Edit)"><i class="fa-solid fa-pen-to-square"></i></button>
+                        <button type="button" data-onclick="printCollectionReceiptById(${item.id}, true)" title="पावती PDF जतन करा" class="text-teal-700 p-1"><i class="fa-solid fa-file-pdf"></i> PDF</button>
                         <button data-onclick="openCollectionDeleteDialog(${item.id})" class="text-red-500 hover:text-red-700 p-1" title="मिटवा (Delete)"><i class="fa-solid fa-trash"></i></button>
                     </td>
                 `;
@@ -758,26 +788,60 @@
             });
         }
 
-        function printCollectionReceiptById(collectionId) {
+        function printCollectionReceiptById(collectionId, save = false) {
             const entry = collections.find((item) => String(item.id) === String(collectionId));
             if (!entry) return showToast('संकलन नोंद सापडली नाही.', 'danger');
             const farmer = farmers.find((item) => Number(item.code) === Number(entry.farmerCode));
-            triggerReceiptPrint(entry, farmer);
+            triggerReceiptPrint(entry, farmer, save);
         }
 
-        function printCurrentDocument(delay = 250, afterPrint = null) {
-            let cleaned = false;
-            let receiptPageStyle = null;
+        function printCurrentDocument(delay = 250, afterPrint = null, receiptSaveName = null) {
             if (document.body.classList.contains('print-receipt')) {
-                receiptPageStyle = document.createElement('style');
-                receiptPageStyle.media = 'print';
-                receiptPageStyle.textContent = '@page receiptPage { size: 79mm 150mm; margin: 0; }';
-                document.head.appendChild(receiptPageStyle);
+                const receipt = document.getElementById('receipt-print-area').cloneNode(true);
+                receipt.classList.remove('hidden');
+                const content = document.createElement('div');
+                while (receipt.firstChild) content.appendChild(receipt.firstChild);
+                if (content.textContent.length > 1800) {
+                    document.body.classList.remove('print-receipt');
+                    if (typeof afterPrint === 'function') afterPrint();
+                    showToast('पावतीचा मजकूर 75 × 90 mm मध्ये बसत नाही. कृपया नाव किंवा नोंद लहान करा.', 'warning');
+                    return;
+                }
+                receipt.appendChild(content);
+                // Measure the actual wrapped content before shrinking the type.
+                const probe = receipt.cloneNode(true);
+                probe.style.cssText = 'position:fixed;left:-10000px;top:0;display:block;width:75mm;height:auto;visibility:hidden;overflow:visible;';
+                document.body.appendChild(probe);
+                const contentHeight = probe.firstElementChild.getBoundingClientRect().height;
+                probe.remove();
+                const availableHeight = 82 * 96 / 25.4;
+                if (contentHeight > availableHeight) content.style.zoom = String(availableHeight / contentHeight);
+                const html = `<!doctype html><html lang="mr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+                    @page { size: 75mm 90mm; margin: 0; }
+                    * { box-sizing: border-box; }
+                    html, body { margin: 0; padding: 0; width: 75mm; height: 90mm; overflow: hidden; background: white; color: black; font-family: "Nirmala UI", "Noto Sans Devanagari", Mangal, Arial, sans-serif; }
+                    #receipt-print-area { display: block; width: 75mm; height: 90mm; margin: 0; padding: 0; overflow: hidden; overflow-wrap: anywhere; font-size: 10px; line-height: 1.25; }
+                    #receipt-print-area table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+                    #receipt-print-area td { padding: 1px 0; vertical-align: top; overflow-wrap: anywhere; }
+                    #receipt-print-area td:first-child { width: 62%; }
+                    #receipt-print-area td:last-child { text-align: right; }
+                </style><style>${document.getElementById('receipt-layout-styles').textContent}</style></head><body>${receipt.outerHTML}</body></html>`;
+                window.setTimeout(async () => {
+                    try {
+                        if (receiptSaveName) await exportGayatriPdfDocument(html, receiptSaveName, { width: 213, height: 255 }, 'receipt');
+                        else await sendGayatriPrintDocument(html, 'receipt', { width: 213, height: 255 });
+                    }
+                    finally {
+                        document.body.classList.remove('print-receipt');
+                        if (typeof afterPrint === 'function') afterPrint();
+                    }
+                }, delay);
+                return;
             }
+            let cleaned = false;
             const cleanup = () => {
                 if (cleaned) return;
                 cleaned = true;
-                receiptPageStyle?.remove();
                 document.body.classList.remove('print-receipt', 'print-a4', 'print-landscape-report');
                 if (typeof afterPrint === 'function') afterPrint();
             };
@@ -793,7 +857,49 @@
             }, delay);
         }
 
-        function triggerReceiptPrint(entry, farmer) {
+        async function sendGayatriPrintDocument(html, kind, dimensions = {}) {
+            if (window.gayatriPrint?.printHtml) {
+                const result = await window.gayatriPrint.printHtml(html, kind);
+                if (!result) showToast('प्रिंट रद्द झाले किंवा प्रिंटर उपलब्ध नाही.', 'warning');
+                return;
+            }
+            if (window.ReactNativeWebView?.postMessage) {
+                window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'PRINT', html, kind, ...dimensions }));
+                return;
+            }
+            const frame = document.createElement('iframe');
+            frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:1px;height:1px;border:0';
+            document.body.appendChild(frame);
+            frame.onload = () => {
+                const cleanup = () => window.setTimeout(() => frame.remove(), 1000);
+                frame.contentWindow.addEventListener('afterprint', cleanup, { once: true });
+                frame.contentWindow.focus();
+                frame.contentWindow.print();
+                window.setTimeout(cleanup, 60000);
+            };
+            frame.srcdoc = html;
+        }
+
+        async function exportGayatriPdfDocument(html, filename, dimensions = {}, kind = 'roll') {
+            if (window.gayatriPrint?.exportPdf) {
+                const result = await window.gayatriPrint.exportPdf(html, filename, kind);
+                if (result === 'SAVED') showToast('PDF यशस्वीरित्या जतन झाला.', 'success');
+                else if (result === 'FAILED') showToast('PDF तयार करता आला नाही.', 'danger');
+                return;
+            }
+            if (window.ReactNativeWebView?.postMessage) {
+                window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'EXPORT_PDF', html, filename, kind, ...dimensions }));
+                return;
+            }
+            await sendGayatriPrintDocument(html, kind, dimensions);
+        }
+
+        function triggerReceiptPrint(entry, farmer, save = false) {
+            document.getElementById('receipt-fat-snf-row').style.display = '';
+            document.getElementById('receipt-deductions-container').style.display = '';
+            document.getElementById('receipt-balances-container').style.display = '';
+            document.getElementById('receipt-credit-previous-row').style.display = 'none';
+            document.getElementById('receipt-grand-total-row').style.display = 'none';
             const entryTime = entry.time || new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
             document.getElementById('receipt-date-time').innerText = entry.date + ' ' + entryTime;
             document.getElementById('receipt-farmer-code').innerText = entry.farmerCode;
@@ -812,7 +918,7 @@
             document.body.classList.remove('print-a4');
             document.body.classList.add('print-receipt');
 
-            printCurrentDocument();
+            printCurrentDocument(250, null, save ? `Collection-${entry.id}.pdf` : null);
         }
 
         function resetMilkCollectionEntryForm() {
@@ -899,6 +1005,7 @@
             if (!sale) return;
             const partnerId = sale.partnerId ?? wholeDairyPartners.find((partner) => partner.name === sale.buyerName)?.id;
             const matches = String(document.getElementById('whole-dairy-name')?.value || '') === String(partnerId || '')
+                && selectedWholeDairySaleDate() === toIsoDate(sale.date)
                 && document.getElementById('whole-dairy-milk-type')?.value === sale.milkType
                 && document.getElementById('whole-dairy-pay-type')?.value === sale.payType
                 && Number(document.getElementById('whole-dairy-liters')?.value) === Number(sale.liters)
@@ -986,6 +1093,56 @@
             }
         });
 
+        function reconcileCollectionFinances(previous, next) {
+            const round = (amount) => Math.round((Number(amount) || 0) * 100) / 100;
+            if (previous) {
+                const previousFarmer = farmers.find((farmer) => Number(farmer.code) === Number(previous.farmerCode));
+                const linkedRecoveries = loans.filter((loan) => loan.type === 'कपात'
+                    && Number(loan.farmerCode) === Number(previous.farmerCode)
+                    && (String(loan.collectionId) === String(previous.id)
+                        || (loan.collectionId == null && String(loan.id) === String(previous.id))));
+                if (previousFarmer) {
+                    previousFarmer.savingsBalance = round(Number(previousFarmer.savingsBalance || 0) - Number(previous.savingsDed || 0));
+                    const recovered = linkedRecoveries.length
+                        ? linkedRecoveries.reduce((sum, loan) => sum + Number(loan.amount || 0), 0)
+                        : Number(previous.loanDed || 0);
+                    previousFarmer.loanBalance = round(Number(previousFarmer.loanBalance || 0) + recovered);
+                }
+                if (linkedRecoveries.length) {
+                    const linked = new Set(linkedRecoveries);
+                    loans = loans.filter((loan) => !linked.has(loan));
+                }
+            }
+            if (next) {
+                const nextFarmer = farmers.find((farmer) => Number(farmer.code) === Number(next.farmerCode));
+                if (nextFarmer) {
+                    nextFarmer.savingsBalance = round(Number(nextFarmer.savingsBalance || 0) + Number(next.savingsDed || 0));
+                    const recovery = round(next.loanDed);
+                    if (recovery > 0) {
+                        nextFarmer.loanBalance = round(Number(nextFarmer.loanBalance || 0) - recovery);
+                        loans.push({ id: `${next.id}-recovery`, collectionId: next.id, farmerCode: nextFarmer.code,
+                            date: next.date, type: 'कपात', amount: recovery, note: 'दूध बिलातून कर्ज/अ‍ॅडव्हान्स कपात' });
+                    }
+                }
+            }
+            localStorage.setItem(STORAGE_KEY_FARMERS, JSON.stringify(farmers));
+            localStorage.setItem(STORAGE_KEY_LOANS, JSON.stringify(loans));
+        }
+
+        function refreshCollectionDependents() {
+            renderRecentCollections();
+            renderDailySummary();
+            renderMilkStock();
+            renderIndividualSavingsDetails();
+            renderTotalSavingsSummary();
+            renderIndividualLoanDetails();
+            renderIndividualLoanStatement();
+            renderOverallLoanSummary();
+            generateBillingData();
+            calculateBonusAll();
+            renderComprehensiveReport();
+        }
+
         function deleteCollection(id) {
             if (collections.some((entry) => String(entry.id) === String(id))) {
                 const deletedId = String(id);
@@ -995,29 +1152,11 @@
                 const editingAnotherEntry = Boolean(editingInput?.value) && String(editingInput.value) !== deletedId;
                 const resetDeletedEntryForm = deletedEditedEntry
                     || (!editingAnotherEntry && collectionFormMatchesEntry(item));
-                if (item) {
-                    const farmer = farmers.find(f => f.code === item.farmerCode);
-                    if (farmer) {
-                        if (item.savingsDed > 0) {
-                            farmer.savingsBalance = Math.max(0, (farmer.savingsBalance || 0) - item.savingsDed);
-                        }
-                        const recoveryIndex = loans.findIndex((loan) => loan.type === 'कपात'
-                            && Number(loan.farmerCode) === Number(item.farmerCode)
-                            && (String(loan.collectionId) === deletedId
-                                || (loan.collectionId == null && String(loan.id) === deletedId)));
-                        if (recoveryIndex !== -1) {
-                            const [recovery] = loans.splice(recoveryIndex, 1);
-                            farmer.loanBalance = Math.round((Number(farmer.loanBalance || 0) + Number(recovery.amount || 0)) * 100) / 100;
-                            localStorage.setItem(STORAGE_KEY_LOANS, JSON.stringify(loans));
-                        }
-                        localStorage.setItem(STORAGE_KEY_FARMERS, JSON.stringify(farmers));
-                    }
-                }
+                if (item) reconcileCollectionFinances(item, null);
                 collections = collections.filter(c => String(c.id) !== deletedId);
                 localStorage.setItem(STORAGE_KEY_COLLECTIONS, JSON.stringify(collections));
                 if (resetDeletedEntryForm) resetMilkCollectionEntryForm();
-                renderRecentCollections();
-                renderDailySummary();
+                refreshCollectionDependents();
                 showToast("नोंद यशस्वीरित्या मिटवली", "warning");
             }
         }
@@ -1159,7 +1298,7 @@
             document.getElementById('walkin-total').value = '';
         }
 
-        function triggerSaleReceiptPrint(sale) {
+        function triggerSaleReceiptPrint(sale, save = false) {
             document.getElementById('receipt-date-time').innerText = sale.date + ' ' + (sale.time || '');
             document.getElementById('receipt-farmer-code').innerText = sale.saleCategory;
             document.getElementById('receipt-farmer-name').innerText = sale.buyerName;
@@ -1188,12 +1327,12 @@
                 document.getElementById('receipt-balances-container').style.display = '';
                 document.getElementById('receipt-credit-previous-row').style.display = 'none';
                 document.getElementById('receipt-grand-total-row').style.display = 'none';
-            });
+            }, save ? `Sale-${sale.id}.pdf` : null);
         }
 
-        function printSaleReceiptById(saleId) {
+        function printSaleReceiptById(saleId, save = false) {
             const sale = sales.find(s => s.id === saleId);
-            if (sale) triggerSaleReceiptPrint(sale);
+            if (sale) triggerSaleReceiptPrint(sale, save);
         }
 
         function deleteSaleRecord(saleId, confirmed = false) {
@@ -1253,6 +1392,7 @@
                         <td class="p-1.5 text-center">
                             <div class="flex items-center justify-center gap-2">
                                 <button data-onclick="printSaleReceiptById(${s.id})" class="text-indigo-600 hover:text-indigo-800" title="पावती छापा" aria-label="पावती छापा"><i class="fa-solid fa-print"></i></button>
+                                <button data-onclick="printSaleReceiptById(${s.id}, true)" class="text-indigo-600" title="पावती PDF जतन करा">PDF</button>
                                 <button data-onclick="deleteSaleRecord('${escapeHtml(String(s.id))}')" class="rounded border border-red-200 px-1.5 py-1 text-red-600 hover:bg-red-50 hover:text-red-800" title="विक्री नोंद हटवा" aria-label="विक्री नोंद हटवा"><i class="fa-solid fa-trash"></i></button>
                             </div>
                         </td>
@@ -1269,6 +1409,7 @@
             const indivSelect = document.getElementById('indiv-loan-farmer-select');
             const statementSelect = document.getElementById('statement-loan-farmer-select');
             const indivSavingsSelect = document.getElementById('indiv-savings-farmer-select');
+            const indivSavingsCodeInput = document.getElementById('indiv-savings-farmer-code');
 
             let html = '<option value="">-- उत्पादक निवडा --</option>';
             farmers.forEach(f => { html += `<option value="${f.code}">${f.code} - ${f.name}</option>`; });
@@ -1278,6 +1419,7 @@
                 select.innerHTML = html;
                 if (selected && farmers.some((farmer) => String(farmer.code) === selected)) select.value = selected;
             }
+            if (indivSavingsCodeInput) indivSavingsCodeInput.value = indivSavingsSelect?.value || '';
             if (recoverySelect && !recoverySelect.value) {
                 const configured = farmers.find((farmer) => Number(farmer.loanBalance || 0) > 0 && Number(farmer.loanRecoveryPerCollection || 0) > 0)
                     || farmers.find((farmer) => Number(farmer.loanBalance || 0) > 0);
@@ -1763,6 +1905,45 @@
             return /गाय|cow/i.test(String(value || ''));
         }
 
+        function setDefaultWholeDairySaleDate() {
+            const input = document.getElementById('whole-dairy-sale-date');
+            if (!input) return localDateIso(new Date());
+            const today = localDateIso(new Date());
+            const year = window.gayatriCurrentFinancialYear;
+            const startDate = toIsoDate(year?.start_date);
+            const endDate = toIsoDate(year?.end_date);
+            const maxDate = endDate && endDate < today ? endDate : today;
+            input.min = startDate || '';
+            input.max = maxDate;
+            if (!input.value || (startDate && input.value < startDate) || (endDate && input.value > endDate) || input.value > today) {
+                input.value = startDate && today < startDate ? startDate : maxDate;
+            }
+            return input.value;
+        }
+
+        function selectedWholeDairySaleDate() {
+            const input = document.getElementById('whole-dairy-sale-date');
+            return toIsoDate(input?.value) || localDateIso(new Date());
+        }
+
+        function handleWholeDairySaleDateChange() {
+            const date = selectedWholeDairySaleDate();
+            const input = document.getElementById('whole-dairy-sale-date');
+            const year = window.gayatriCurrentFinancialYear;
+            const startDate = toIsoDate(year?.start_date);
+            const endDate = toIsoDate(year?.end_date);
+            const today = localDateIso(new Date());
+            if (!date || date > today || (startDate && date < startDate) || (endDate && date > endDate)) {
+                setDefaultWholeDairySaleDate();
+                return showToast('निवडलेली तारीख चालू आर्थिक वर्षात आणि आजच्या तारखेपर्यंत असावी. मागील आर्थिक वर्षासाठी आधी ते वर्ष निवडा.', 'danger');
+            }
+            if (input) input.value = date;
+            const reportFilter = document.getElementById('whole-report-filter');
+            if (reportFilter) reportFilter.value = 'date';
+            renderMilkStock();
+            renderWholeDairyReport();
+        }
+
         function uniqueRecords(records) {
             const seen = new Set();
             return records.filter((record) => {
@@ -1780,11 +1961,11 @@
             return '';
         }
 
-        function calculateCurrentShiftMilkStock() {
+        function calculateCurrentShiftMilkStock(selectedDate = selectedWholeDairySaleDate()) {
             const stock = { cow: 0, buffalo: 0 };
-            const today = localDateIso(new Date());
+            const date = toIsoDate(selectedDate);
             const activeShift = normalizeMilkShift(currentShift);
-            const belongsToCurrentShift = (record) => toIsoDate(record.date) === today
+            const belongsToCurrentShift = (record) => toIsoDate(record.date) === date
                 && normalizeMilkShift(record.shift) === activeShift;
             const add = (record, multiplier) => {
                 const kind = isCowMilkType(record.milkType) ? 'cow' : 'buffalo';
@@ -1801,9 +1982,12 @@
             const cowTarget = document.getElementById('whole-milk-stock-cow');
             const buffaloTarget = document.getElementById('whole-milk-stock-buffalo');
             if (!cowTarget || !buffaloTarget) return;
-            const stock = calculateCurrentShiftMilkStock();
+            const date = setDefaultWholeDairySaleDate();
+            const stock = calculateCurrentShiftMilkStock(date);
             cowTarget.textContent = `${stock.cow.toFixed(2)} लि.`;
             buffaloTarget.textContent = `${stock.buffalo.toFixed(2)} लि.`;
+            const context = document.getElementById('whole-stock-context');
+            if (context) context.textContent = `उपलब्ध दूध · ${date.split('-').reverse().join('/')} · ${currentShift} सत्र`;
         }
 
         function populateWholeDairyPartners(selectedId = '') {
@@ -1868,21 +2052,29 @@
             const liters = parseFloat(document.getElementById('whole-dairy-liters').value) || 0;
             const rate = parseFloat(document.getElementById('whole-dairy-rate').value) || 0;
             const total = liters * rate;
+            const saleDate = selectedWholeDairySaleDate();
+            const year = window.gayatriCurrentFinancialYear;
+            const startDate = toIsoDate(year?.start_date);
+            const endDate = toIsoDate(year?.end_date);
+            const today = localDateIso(new Date());
 
             if (!buyerName || liters <= 0 || rate <= 0) {
                 return showToast("कृपया सर्व तपशील योग्यरित्या भरा!", "danger");
             }
+            if (!saleDate || saleDate > today || (startDate && saleDate < startDate) || (endDate && saleDate > endDate)) {
+                return showToast('विक्री तारीख चालू आर्थिक वर्षाच्या मर्यादेत आणि आजच्या तारखेपर्यंत निवडा.', 'danger');
+            }
 
             const kind = isCowMilkType(milkType) ? 'cow' : 'buffalo';
-            const available = calculateCurrentShiftMilkStock()[kind];
+            const available = calculateCurrentShiftMilkStock(saleDate)[kind];
             if (liters > available + 1e-9) {
                 const milkName = kind === 'cow' ? 'गाय' : 'म्हैस';
-                return showToast(`अपुरे दूध (Insufficient milk): ${currentShift} सत्रात ${milkName} दूध ${available.toFixed(2)} लि. उपलब्ध आहे; ${liters.toFixed(2)} लि. विक्री करता येणार नाही.`, 'danger');
+                return showToast(`अपुरे दूध (Insufficient milk): ${saleDate.split('-').reverse().join('/')} ${currentShift} सत्रात ${milkName} दूध ${available.toFixed(2)} लि. उपलब्ध आहे; ${liters.toFixed(2)} लि. विक्री करता येणार नाही.`, 'danger');
             }
 
             const record = {
                 id: Date.now(),
-                date: new Date().toLocaleDateString('en-GB'),
+                date: saleDate.split('-').reverse().join('/'),
                 shift: currentShift,
                 partnerId,
                 buyerName,
@@ -1925,6 +2117,9 @@
             let filtered = wholeDairySales;
             if (filter === 'today') {
                 filtered = wholeDairySales.filter(s => s.date === today);
+            } else if (filter === 'date') {
+                const selectedDate = selectedWholeDairySaleDate();
+                filtered = wholeDairySales.filter(s => toIsoDate(s.date) === selectedDate);
             } else if (filter === 'month') {
                 filtered = wholeDairySales.filter(s => s.date && s.date.endsWith(currentMonthYear));
             } else if (filter === 'pending') {
@@ -2110,6 +2305,26 @@
             showToast('खर्च नोंद हटवली.', 'warning');
         }
 
+        function collectionsForSelectedBillingPeriod() {
+            const monthInput = document.getElementById('billing-month');
+            if (monthInput && !monthInput.value) {
+                const today = localDateIso(new Date());
+                monthInput.value = today.slice(0, 7);
+                const periodSelect = document.getElementById('billing-period-select');
+                if (periodSelect) periodSelect.value = String(Math.min(3, Math.ceil(Number(today.slice(8, 10)) / 10)));
+            }
+            const month = monthInput?.value || localDateIso(new Date()).slice(0, 7);
+            const period = Number(document.getElementById('billing-period-select')?.value || 1);
+            const start = period === 1 ? 1 : period === 2 ? 11 : 21;
+            const end = period === 1 ? 10 : period === 2 ? 20 : 31;
+            return collections.filter((collection) => {
+                const date = dairyDateIso(collection.date);
+                if (!date || date.slice(0, 7) !== month) return false;
+                const day = Number(date.slice(8, 10));
+                return day >= start && day <= end;
+            });
+        }
+
         function generateBillingData() {
             const tbody = document.getElementById('billing-tbody');
             if (!tbody) return;
@@ -2120,7 +2335,7 @@
                 return;
             }
 
-            const collectionsByFarmer = aggregateCollectionsByFarmer();
+            const collectionsByFarmer = aggregateCollectionsByFarmer(collectionsForSelectedBillingPeriod());
             const rows = farmers.map(f => {
                 const totals = collectionsByFarmer.get(String(f.code)) || { liters: 0, gross: 0, savings: 0, loanDeduction: 0 };
                 const totalLiters = totals.liters;
@@ -2145,209 +2360,77 @@
             tbody.innerHTML = rows.join('');
         }
 
-        function prepareAndPrintBillingData() {
-            generateBillingData();
-            
-            const container = document.getElementById('a4-print-container');
-            if (!container) return;
-
+        function buildRollBillingDocument() {
             const periodSelect = document.getElementById('billing-period-select');
-            const periodText = periodSelect ? periodSelect.options[periodSelect.selectedIndex].text : '1 ते 10 तारीख';
-            const monthInput = document.getElementById('billing-month').value || new Date().toISOString().substring(0, 7);
+            const periodText = periodSelect?.options[periodSelect.selectedIndex]?.text || '';
+            const month = document.getElementById('billing-month')?.value || localDateIso(new Date()).slice(0, 7);
+            const byFarmer = aggregateCollectionsByFarmer(collectionsForSelectedBillingPeriod());
+            const billedFarmers = farmers.map((farmer) => ({ farmer, totals: byFarmer.get(String(farmer.code)) }))
+                .filter(({ totals }) => totals?.records?.length);
+            if (!billedFarmers.length) return null;
 
-            let html = '<div style="font-family: Inter, sans-serif; color: #111;">';
-            const collectionsByFarmer = aggregateCollectionsByFarmer();
-            
-            // Chunk farmers into pairs (Exactly 2 farmer bills per A4 page)
-            for (let i = 0; i < farmers.length; i += 2) {
-                html += '<div class="a4-page-grid">';
-                
-                for (let j = i; j < i + 2 && j < farmers.length; j++) {
-                    const f = farmers[j];
-                    const farmerCollections = collectionsByFarmer.get(String(f.code))?.records || [];
-                    const totals = collectionsByFarmer.get(String(f.code)) || { liters: 0, gross: 0, savings: 0, loanDeduction: 0 };
-                    const totalL = totals.liters;
-                    const grossBill = totals.gross;
-                    const savings = totals.savings;
-                    const loanDed = totals.loanDeduction;
-                    const netPayable = grossBill - (savings + loanDed);
-                    const totalDeduction = savings + loanDed;
-
-                    html += `
-                        <div class="farmer-bill-box">
-                            <div>
-                                <!-- Header Badge & Title -->
-                                <div style="display: flex; justify-content: space-between; items-center; border-bottom: 2px solid #1a5f7a; padding-bottom: 5px; margin-bottom: 6px;">
-                                    <div>
-                                        <div style="font-size: 15px; font-weight: 800; color: #1a5f7a; text-transform: uppercase; letter-spacing: 0.3px;">गायत्री दूध संकलन</div>
-                                        <div style="font-size: 10px; color: #475569; font-weight: 600;">शिराळा, सांगली | १०-दिवसांचे दूध पावती पत्रक</div>
-                                    </div>
-                                    <div style="text-align: right; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 3px 8px; border-radius: 4px;">
-                                        <div style="font-size: 10px; font-weight: 700; color: #166534;">${periodText}</div>
-                                        <div style="font-size: 9px; color: #15803d; font-weight: 500;">महिना: ${monthInput}</div>
-                                    </div>
-                                </div>
-
-                                <!-- Farmer Meta Details Bar -->
-                                <div style="display: grid; grid-template-columns: repeat(4, 1fr); background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 5px 8px; font-size: 10.5px; margin-bottom: 6px; gap: 4px;">
-                                    <div><span style="color: #64748b; font-size: 9.5px;">उत्पादक कोड:</span> <br><strong style="color: #0f172a; font-size: 11px;">#${f.code}</strong></div>
-                                    <div><span style="color: #64748b; font-size: 9.5px;">उत्पादक नाव:</span> <br><strong style="color: #0f172a; font-size: 11px;">${f.name}</strong></div>
-                                    <div><span style="color: #64748b; font-size: 9.5px;">मोबाईल नंबर:</span> <br><strong style="color: #0f172a; font-size: 10.5px;">${f.phone || '-'}</strong></div>
-                                    <div><span style="color: #64748b; font-size: 9.5px;">दूध प्रकार:</span> <br><strong style="color: #0f172a; font-size: 10.5px;">${f.milkType || 'म्हैस'}</strong></div>
-                                </div>
-
-                                <!-- Collection Entries Table -->
-                                <table style="width: 100%; border-collapse: collapse; font-size: 9.5px; margin-bottom: 6px;">
-                                    <thead>
-                                        <tr style="background: #e2e8f0; color: #1e293b; font-weight: 700;">
-                                            <th style="border: 1px solid #cbd5e1; padding: 3px 5px; text-align: left;">तारीख</th>
-                                            <th style="border: 1px solid #cbd5e1; padding: 3px 5px; text-align: center;">सत्र</th>
-                                            <th style="border: 1px solid #cbd5e1; padding: 3px 5px; text-align: center;">दूध</th>
-                                            <th style="border: 1px solid #cbd5e1; padding: 3px 5px; text-align: right;">लिटर</th>
-                                            <th style="border: 1px solid #cbd5e1; padding: 3px 5px; text-align: center;">FAT / SNF</th>
-                                            <th style="border: 1px solid #cbd5e1; padding: 3px 5px; text-align: right;">दर (₹)</th>
-                                            <th style="border: 1px solid #cbd5e1; padding: 3px 5px; text-align: right;">रक्कम (₹)</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        ${farmerCollections.length > 0 ? farmerCollections.slice(0, 7).map(c => `
-                                            <tr style="border-bottom: 1px solid #e2e8f0;">
-                                                <td style="border: 1px solid #cbd5e1; padding: 2.5px 5px;">${c.date}</td>
-                                                <td style="border: 1px solid #cbd5e1; padding: 2.5px 5px; text-align: center;">${c.shift}</td>
-                                                <td style="border: 1px solid #cbd5e1; padding: 2.5px 5px; text-align: center;">${c.milkType}</td>
-                                                <td style="border: 1px solid #cbd5e1; padding: 2.5px 5px; text-align: right; font-weight: 600;">${c.liters.toFixed(1)} L</td>
-                                                <td style="border: 1px solid #cbd5e1; padding: 2.5px 5px; text-align: center;">${c.fat} / ${c.snf}</td>
-                                                <td style="border: 1px solid #cbd5e1; padding: 2.5px 5px; text-align: right;">₹${c.rate.toFixed(2)}</td>
-                                                <td style="border: 1px solid #cbd5e1; padding: 2.5px 5px; text-align: right; font-weight: 700; color: #0f172a;">₹${c.gross.toFixed(2)}</td>
-                                            </tr>
-                                        `).join('') : '<tr><td colspan="7" style="border: 1px solid #cbd5e1; padding: 6px; text-align: center; color: #64748b;">या कालावधीत कोणतीही संकलन नोंद नाही</td></tr>'}
-                                    </tbody>
-                                </table>
-                            </div>
-
-                            <!-- Highlights & Summary Box -->
-                            <div style="background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 4px; padding: 5px 8px; font-size: 10px;">
-                                <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #cbd5e1; padding-bottom: 4px; margin-bottom: 4px;">
-                                    <span>एकूण लिटर: <strong style="font-size: 11px; color: #1a5f7a;">${totalL.toFixed(1)} L</strong></span>
-                                    <span>एकूण बिल: <strong style="font-size: 11px; color: #0f172a;">₹${grossBill.toFixed(2)}</strong></span>
-                                    <span>कर्ज कपात: <strong style="color: #dc2626;">₹${loanDed.toFixed(2)}</strong></span>
-                                    <span>बचत कपात: <strong style="color: #15803d;">₹${savings.toFixed(2)}</strong></span>
-                                    <span>एकूण कपात: <strong>₹${totalDeduction.toFixed(2)}</strong></span>
-                                </div>
-                                <div style="display: flex; justify-content: space-between; align-items: center; pt-1;">
-                                    <span style="font-size: 11px; font-weight: 800; color: #15803d; background: #dcfce7; padding: 2px 8px; border-radius: 3px; border: 1px solid #86efac;">
-                                        निव्वळ देय रक्कम: ₹${netPayable.toFixed(2)}
-                                    </span>
-                                    <div style="display: flex; gap: 30px; font-size: 9px; color: #475569;">
-                                        <span>उत्पादकाची सही: ________________</span>
-                                        <span>डेअरी सही: ________________</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    `;
-                }
-                html += '</div>';
-            }
-
-            // AT THE LAST: SUMMARY OF BILL SHEET
-            let grandTotalMilk = 0;
-            let grandTotalRs = 0;
-            let grandLoan = 0;
-            let grandSavings = 0;
-            let grandDeduction = 0;
-            let grandNet = 0;
-
-            html += `
-                <div style="page-break-before: always; break-before: page; padding: 4mm 0; font-family: Inter, sans-serif; color: #111;">
-                    <div style="border-bottom: 2.5px solid #1a5f7a; padding-bottom: 6px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: flex-end;">
-                        <div>
-                            <div style="font-size: 18px; font-weight: 800; color: #1a5f7a;">गायत्री दूध संकलन</div>
-                            <div style="font-size: 12px; font-weight: 700; color: #334155;">एकूण बिल व पेमेंट सारांश पत्रक (Bill & Payment Summary Sheet)</div>
-                        </div>
-                        <div style="text-align: right; font-size: 10px; color: #475569;">
-                            <strong>कालावधी:</strong> ${periodText} (${monthInput})
-                        </div>
-                    </div>
-
-                    <table style="width: 100%; border-collapse: collapse; font-size: 10px; margin-top: 6px;">
-                        <thead>
-                            <tr style="background: #1a5f7a; color: #ffffff; font-weight: 700; text-transform: uppercase; font-size: 9px;">
-                                <th style="border: 1px solid #0f172a; padding: 5px;">Farmer Id (कोड)</th>
-                                <th style="border: 1px solid #0f172a; padding: 5px; text-align: left;">Farmer Name (उत्पादक नाव)</th>
-                                <th style="border: 1px solid #0f172a; padding: 5px; text-align: right;">Total Milk (एकूण दूध L)</th>
-                                <th style="border: 1px solid #0f172a; padding: 5px; text-align: right;">Total Rs (एकूण रक्कम ₹)</th>
-                                <th style="border: 1px solid #0f172a; padding: 5px; text-align: right;">Loan Advance (कर्ज/अ‍ॅडव्हान्स ₹)</th>
-                                <th style="border: 1px solid #0f172a; padding: 5px; text-align: right;">Savings (बचत ₹)</th>
-                                <th style="border: 1px solid #0f172a; padding: 5px; text-align: right;">Total Deductions (एकूण कपात ₹)</th>
-                                <th style="border: 1px solid #0f172a; padding: 5px; text-align: right;">Net Bill (निव्वळ देय ₹)</th>
-                                <th style="border: 1px solid #0f172a; padding: 5px; width: 90px; text-align: center;">Signature of Farmer (उत्पादकाची सही)</th>
-                            </tr>
-                        </thead>
-                        <tbody>
+            const styles = `
+                .roll-print-root,.roll-print-root *{box-sizing:border-box}
+                .roll-print-root{width:100%;margin:0;padding:0;background:#fff;color:#111;font:10px/1.25 "Nirmala UI","Noto Sans Devanagari",Mangal,Arial,sans-serif}
+                .roll-print-root .roll-sheet{width:100%;padding:0;break-inside:auto;page-break-inside:auto}
+                .roll-print-root .roll-bill{border:1px solid #334155;padding:2mm 2.5mm;margin:0 0 1mm;break-inside:avoid;page-break-inside:avoid}
+                .roll-print-root .roll-heading{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1px solid #334155;padding-bottom:1mm;margin-bottom:1mm}
+                .roll-print-root .roll-heading strong{font-size:14px}.roll-print-root .roll-meta{display:grid;grid-template-columns:repeat(4,1fr);gap:1mm;margin:1mm 0 1.5mm}
+                .roll-print-root table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9px}
+                .roll-print-root th,.roll-print-root td{border:1px solid #94a3b8;padding:1px 3px;text-align:left;overflow-wrap:anywhere}
+                .roll-print-root th{background:#e2e8f0;font-weight:700}.roll-print-root .num{text-align:right}
+                .roll-print-root .roll-totals{display:flex;justify-content:space-between;gap:2mm;flex-wrap:wrap;margin-top:1.5mm;font-weight:700}
+                .roll-print-root .roll-signatures{display:flex;justify-content:space-between;margin-top:2mm;font-size:9px}
+                .roll-print-root .roll-summary-title{font-size:14px;font-weight:800;margin:0 0 2mm}
             `;
-
-            farmers.forEach(f => {
-                const farmerCollections = collections.filter(c => c.farmerCode === f.code);
-                let totalL = 0, grossBill = 0, savings = 0, loanDed = 0;
-                farmerCollections.forEach(c => {
-                    totalL += c.liters || 0;
-                    grossBill += c.gross || 0;
-                    savings += c.savingsDed || 0;
-                    loanDed += c.loanDed || 0;
-                });
-                const netPayable = grossBill - (savings + loanDed);
-                const totalDeduction = savings + loanDed;
-
-                grandTotalMilk += totalL;
-                grandTotalRs += grossBill;
-                grandLoan += loanDed;
-                grandSavings += savings;
-                grandDeduction += totalDeduction;
-                grandNet += netPayable;
-
-                html += `
-                    <tr style="border-bottom: 1px solid #cbd5e1;">
-                        <td style="border: 1px solid #cbd5e1; padding: 4px; text-align: center; font-weight: 700; color: #0f172a;">${f.code}</td>
-                        <td style="border: 1px solid #cbd5e1; padding: 4px; font-weight: 600; color: #1e293b;">${f.name}</td>
-                        <td style="border: 1px solid #cbd5e1; padding: 4px; text-align: right; font-weight: 700;">${totalL.toFixed(1)} L</td>
-                        <td style="border: 1px solid #cbd5e1; padding: 4px; text-align: right;">₹${grossBill.toFixed(2)}</td>
-                        <td style="border: 1px solid #cbd5e1; padding: 4px; text-align: right; color: #dc2626;">₹${loanDed.toFixed(2)}</td>
-                        <td style="border: 1px solid #cbd5e1; padding: 4px; text-align: right; color: #15803d;">₹${savings.toFixed(2)}</td>
-                        <td style="border: 1px solid #cbd5e1; padding: 4px; text-align: right;">₹${totalDeduction.toFixed(2)}</td>
-                        <td style="border: 1px solid #cbd5e1; padding: 4px; text-align: right; font-weight: 800; color: #15803d;">₹${netPayable.toFixed(2)}</td>
-                        <td style="border: 1px solid #cbd5e1; padding: 4px;"></td>
-                    </tr>
-                `;
+            const billMarkup = ({ farmer, totals }) => {
+                const rows = totals.records.slice().sort((a, b) => String(dairyDateIso(a.date)).localeCompare(String(dairyDateIso(b.date)))
+                    || String(a.shift || '').localeCompare(String(b.shift || '')));
+                const savings = Number(totals.savings || 0);
+                const loan = Number(totals.loanDeduction || 0);
+                const net = Number(totals.gross || 0) - savings - loan;
+                return `<article class="roll-bill">
+                    <div class="roll-heading"><strong>गायत्री दूध संकलन · शिराळा</strong><span>१०-दिवसांचे दूध बिल · ${escapeHtml(periodText)} · ${escapeHtml(month)}</span></div>
+                    <div class="roll-meta"><span>कोड: <b>${escapeHtml(farmer.code)}</b></span><span>उत्पादक: <b>${escapeHtml(farmer.name)}</b></span><span>मोबाईल: ${escapeHtml(farmer.phone || '-')}</span><span>दूध प्रकार: ${escapeHtml(farmer.milkType || '-')}</span></div>
+                    <table><thead><tr><th>तारीख</th><th>सत्र</th><th>दूध</th><th class="num">लिटर</th><th>FAT / SNF</th><th class="num">दर ₹</th><th class="num">रक्कम ₹</th></tr></thead><tbody>
+                    ${rows.map((row) => `<tr><td>${escapeHtml(row.date || '')}</td><td>${escapeHtml(row.shift || '')}</td><td>${escapeHtml(row.milkType || '')}</td><td class="num">${Number(row.liters || 0).toFixed(1)}</td><td>${Number(row.fat || 0).toFixed(1)} / ${Number(row.snf || 0).toFixed(1)}</td><td class="num">${Number(row.rate || 0).toFixed(2)}</td><td class="num">${Number(row.gross || 0).toFixed(2)}</td></tr>`).join('')}
+                    </tbody></table>
+                    <div class="roll-totals"><span>दूध: ${Number(totals.liters || 0).toFixed(1)} L</span><span>एकूण: ${money(totals.gross)}</span><span>कर्ज कपात: ${money(loan)}</span><span>बचत कपात: ${money(savings)}</span><span>निव्वळ देय: ${money(net)}</span></div>
+                    <div class="roll-signatures"><span>उत्पादकाची सही: ______________</span><span>डेअरी सही: ______________</span></div>
+                </article>`;
+            };
+            const bills = billedFarmers.map(billMarkup).join('');
+            const summaryRows = billedFarmers.map(({ farmer, totals }) => {
+                const savings = Number(totals.savings || 0);
+                const loan = Number(totals.loanDeduction || 0);
+                return `<tr><td>${escapeHtml(farmer.code)}</td><td>${escapeHtml(farmer.name)}</td><td class="num">${Number(totals.liters || 0).toFixed(1)}</td><td class="num">${money(totals.gross)}</td><td class="num">${money(loan)}</td><td class="num">${money(savings)}</td><td class="num">${money(Number(totals.gross || 0) - loan - savings)}</td><td></td></tr>`;
             });
+            const summary = `<section class="roll-sheet"><h2 class="roll-summary-title">एकूण बिल सारांश · ${escapeHtml(periodText)} · ${escapeHtml(month)}</h2>
+                <table><thead><tr><th>कोड</th><th>उत्पादक</th><th class="num">दूध L</th><th class="num">एकूण ₹</th><th class="num">कर्ज ₹</th><th class="num">बचत ₹</th><th class="num">निव्वळ ₹</th><th>सही</th></tr></thead><tbody>${summaryRows.join('')}</tbody></table></section>`;
+            const html = `<!doctype html><html lang="mr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>१०-दिवसांचे दूध बिल</title><style>@page{size:A4 portrait;margin:5mm}html,body{margin:0;padding:0;width:auto}${styles}.roll-print-root thead{display:table-header-group}.roll-print-root tr{break-inside:avoid;page-break-inside:avoid}</style></head><body class="roll-print-root">${bills}${summary}</body></html>`;
+            return { html, width: 595, height: 842 };
+        }
 
-            html += `
-                        <tr style="background: #f1f5f9; font-weight: 800; font-size: 10.5px; border-top: 2px solid #0f172a;">
-                            <td colspan="2" style="border: 1px solid #94a3b8; padding: 5px; text-align: right; text-transform: uppercase;">एकूण (Grand Total):</td>
-                            <td style="border: 1px solid #94a3b8; padding: 5px; text-align: right; color: #1a5f7a;">${grandTotalMilk.toFixed(1)} L</td>
-                            <td style="border: 1px solid #94a3b8; padding: 5px; text-align: right;">₹${grandTotalRs.toFixed(2)}</td>
-                            <td style="border: 1px solid #94a3b8; padding: 5px; text-align: right; color: #dc2626;">₹${grandLoan.toFixed(2)}</td>
-                            <td style="border: 1px solid #94a3b8; padding: 5px; text-align: right; color: #15803d;">₹${grandSavings.toFixed(2)}</td>
-                            <td style="border: 1px solid #94a3b8; padding: 5px; text-align: right;">₹${grandDeduction.toFixed(2)}</td>
-                            <td style="border: 1px solid #94a3b8; padding: 5px; text-align: right; color: #166534; font-size: 11px;">₹${grandNet.toFixed(2)}</td>
-                            <td style="border: 1px solid #94a3b8; padding: 5px;"></td>
-                        </tr>
-                        </tbody>
-                    </table>
-
-                    <div style="display: flex; justify-content: space-between; margin-top: 45px; font-size: 11px; font-weight: 700; color: #1e293b;">
-                        <span>तपासणाऱ्याची स्वाक्षरी</span>
-                        <span>डेअरी मॅनेजर सही</span>
-                        <span>गायत्री दूध संकलन (अधिकृत सही)</span>
-                    </div>
-                </div>
-            `;
-
-            container.innerHTML = html;
-            document.body.classList.remove('print-receipt');
-            document.body.classList.add('print-a4');
-
-            printCurrentDocument(300);
+        let billingDocumentBusy = false;
+        async function prepareAndPrintBillingData(mode = 'pdf') {
+            if (billingDocumentBusy) return;
+            billingDocumentBusy = true;
+            const buttons = document.querySelectorAll('[data-billing-document-action]');
+            buttons.forEach((button) => { button.disabled = true; });
+            try {
+                const documentForPrint = buildRollBillingDocument();
+                if (!documentForPrint) return showToast('निवडलेल्या १०-दिवसांच्या कालावधीत दूध संकलन नाही.', 'warning');
+                const month = document.getElementById('billing-month')?.value || '';
+                const period = document.getElementById('billing-period-select')?.value || '1';
+                if (mode === 'print') await sendGayatriPrintDocument(documentForPrint.html, 'roll', documentForPrint);
+                else await exportGayatriPdfDocument(documentForPrint.html, `Gayatri-10-Day-Bills-${month}-Period-${period}.pdf`, documentForPrint);
+            } catch (error) {
+                console.error('Bill document action failed', error);
+                showToast(mode === 'print' ? 'प्रिंट करता आली नाही. पुन्हा प्रयत्न करा.' : 'PDF तयार करता आला नाही. पुन्हा प्रयत्न करा.', 'danger');
+            } finally {
+                billingDocumentBusy = false;
+                buttons.forEach((button) => { button.disabled = false; });
+            }
         }
 
         function saveNewLoan(event) {
@@ -2546,7 +2629,7 @@
 
             document.getElementById('stmt-total-given').innerText = '₹ ' + totalGiven.toFixed(2);
             document.getElementById('stmt-total-recovered').innerText = '₹ ' + totalRecovered.toFixed(2);
-            document.getElementById('stmt-remaining-balance').innerText = '₹ ' + (farmer.loanBalance || runningBal).toFixed(2);
+            document.getElementById('stmt-remaining-balance').innerText = '₹ ' + Number(farmer.loanBalance ?? runningBal).toFixed(2);
             document.getElementById('stmt-total-transactions').innerText = ledgerRows.length;
 
             tbody.innerHTML = '';
@@ -2721,33 +2804,70 @@
         function renderIndividualSavingsDetails() {
             const selectElem = document.getElementById('indiv-savings-farmer-select');
             if (!selectElem) return;
-            const farmerCode = parseInt(selectElem.value);
+            const farmerCode = Number(selectElem.value);
             const tbody = document.getElementById('indiv-savings-history-tbody');
+            const selectedFarmer = document.getElementById('indiv-savings-selected-farmer');
             if (!tbody) return;
 
-            const farmer = farmers.find(f => f.code === farmerCode);
+            const farmer = selectElem.value ? farmers.find(f => Number(f.code) === farmerCode) : null;
             if (!farmer) {
+                if (selectedFarmer) selectedFarmer.textContent = 'बचत पाहण्यासाठी उत्पादक निवडा.';
                 document.getElementById('indiv-savings-total-bal').innerText = '₹ 0.00';
                 document.getElementById('indiv-savings-entries-count').innerText = '0';
                 tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-center text-gray-400">माहिती उपलब्ध नाही</td></tr>';
                 return;
             }
 
-            const farmerCollections = collections.filter(c => c.farmerCode === farmerCode && (c.savingsDed || 0) > 0);
-            document.getElementById('indiv-savings-total-bal').innerText = '₹ ' + (farmer.savingsBalance || 0).toFixed(2);
+            if (selectedFarmer) selectedFarmer.textContent = `निवडलेला उत्पादक: ${farmer.code} - ${farmer.name || '-'}`;
+            const farmerCollections = collections.filter(c => Number(c.farmerCode) === farmerCode);
+            const savingsCollections = farmerCollections.filter(c => Number(c.savingsDed || 0) > 0);
+            document.getElementById('indiv-savings-total-bal').innerText = '₹ ' + Number(farmer.savingsBalance || 0).toFixed(2);
             document.getElementById('indiv-savings-entries-count').innerText = farmerCollections.length;
 
             tbody.innerHTML = '';
-            farmerCollections.slice().reverse().forEach(c => {
+            if (!savingsCollections.length) {
+                tbody.innerHTML = '<tr><td colspan="4" class="p-4 text-center text-gray-500">या उत्पादकासाठी बचत कपातीच्या नोंदी नाहीत</td></tr>';
+            }
+            savingsCollections.slice().reverse().forEach(c => {
                 tbody.insertAdjacentHTML('beforeend', `
                     <tr class="hover:bg-gray-50">
                         <td class="p-2.5 text-xs text-gray-600">${c.date}</td>
                         <td class="p-2.5 text-xs font-semibold">${c.shift}</td>
-                        <td class="p-2.5 text-xs font-bold">${c.liters.toFixed(1)} L</td>
-                        <td class="p-2.5 text-xs font-bold text-emerald-700">₹ ${c.savingsDed.toFixed(2)}</td>
+                        <td class="p-2.5 text-xs font-bold">${Number(c.liters || 0).toFixed(1)} L</td>
+                        <td class="p-2.5 text-xs font-bold text-emerald-700">₹ ${Number(c.savingsDed || 0).toFixed(2)}</td>
                     </tr>
                 `);
             });
+        }
+
+        function handleIndividualSavingsFarmerSelection() {
+            const selectElem = document.getElementById('indiv-savings-farmer-select');
+            const codeInput = document.getElementById('indiv-savings-farmer-code');
+            if (codeInput) codeInput.value = selectElem?.value || '';
+            renderIndividualSavingsDetails();
+        }
+
+        function selectIndividualSavingsFarmerByCode(event = null) {
+            if (event?.key && event.key !== 'Enter') return false;
+            const codeInput = document.getElementById('indiv-savings-farmer-code');
+            const selectElem = document.getElementById('indiv-savings-farmer-select');
+            const code = String(codeInput?.value || '').trim();
+            if (!code) {
+                showToast('कृपया उत्पादक कोड टाका.', 'warning');
+                return false;
+            }
+            const farmer = farmers.find((item) => String(item.code) === code);
+            if (!farmer) {
+                showToast('या कोडचा उत्पादक सापडला नाही.', 'warning');
+                return false;
+            }
+            if (selectElem && !Array.from(selectElem.options).some((option) => option.value === String(farmer.code))) {
+                populateFarmerDropdowns();
+            }
+            if (selectElem) selectElem.value = String(farmer.code);
+            if (codeInput) codeInput.value = String(farmer.code);
+            renderIndividualSavingsDetails();
+            return true;
         }
 
         function renderTotalSavingsSummary() {

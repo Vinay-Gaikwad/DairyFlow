@@ -3,7 +3,7 @@
     "name": "Gayatri Dudh Sankalen",
     "slug": "gayatri-dudh-dairy",
     "scheme": "gayatri",
-    "version": "1.0.14",
+    "version": "1.0.26",
     "icon": "./assets/dairyflow-logo.png",
     "splash": {
       "image": "./assets/dairyflow-logo.png",
@@ -19,7 +19,7 @@
     },
     "android": {
       "package": "com.dairyflow.mobile",
-      "versionCode": 26,
+      "versionCode": 38,
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/dairyflow-logo.png",

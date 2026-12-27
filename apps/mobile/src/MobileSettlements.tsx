@@ -356,7 +356,7 @@ export function MobileSettlements({ session }: { session: DairySession }) {
         ...(await makeStatement(bill)),
         generatedAt: formatDairyDateTime(new Date(), session.dairyTimezone),
       };
-      await Print.printAsync({ html: renderSettlementStatementHtml(model) });
+      await Print.printAsync({ html: renderSettlementStatementHtml(model), width: 842, height: 595 });
       setMessage('The Android print dialog is ready. Select a printer or save as PDF.');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The Marathi bill could not be printed.');
@@ -376,7 +376,7 @@ export function MobileSettlements({ session }: { session: DairySession }) {
         ...(await makeStatement(bill)),
         generatedAt: formatDairyDateTime(new Date(), session.dairyTimezone),
       };
-      const { uri } = await Print.printToFileAsync({ html: renderSettlementStatementHtml(model) });
+      const { uri } = await Print.printToFileAsync({ html: renderSettlementStatementHtml(model), width: 842, height: 595 });
       await Sharing.shareAsync(uri, {
         mimeType: 'application/pdf',
         dialogTitle: `Settlement ${bill.bill_number}`,

@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Linking, NativeModules, PermissionsAndroid, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Asset } from 'expo-asset';
-import { File } from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
 import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
 import * as SecureStore from 'expo-secure-store';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent, type WebViewNavigation } from 'react-native-webview';
 import gayatriFrontendAsset from '@dairyflow/gayatri-frontend/assets/gayatri.html';
+import { printReceiptHtml, renderBillPdf, printBillPdf } from './receipt-print';
 
 const frontendOrigin = 'https://gayatri.local/';
+const remoteFrontendUrl = 'https://dairyflow-api.vinayvikasgaikwad.workers.dev/app/gayatri.html';
 const printBridge = `(() => {
   const report = (type, detail = {}) => {
     try { window.ReactNativeWebView?.postMessage(JSON.stringify({ type, ...detail })); } catch (_) {}
@@ -37,6 +40,7 @@ export function GayatriDairyWebApp() {
   const webViewRef = useRef<WebView>(null);
   const startupPermissionRequest = useRef<Promise<boolean> | null>(null);
   const startupTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const billJobRunning = useRef(false);
 
   const restartWebView = useCallback(() => {
     if (startupTimeout.current) clearTimeout(startupTimeout.current);
@@ -108,7 +112,31 @@ export function GayatriDairyWebApp() {
         const asset = Asset.fromModule(gayatriFrontendAsset);
         await asset.downloadAsync();
         if (!asset.localUri) throw new Error('The dairy frontend could not be loaded on this device.');
-        const source = await new File(asset.localUri).text();
+        const bundledSource = await new File(asset.localUri).text();
+        const cache = new File(Paths.cache, 'gayatri-frontend.html');
+        const isValidFrontend = (value: string) => value.length > 10_000
+          && value.includes('<!DOCTYPE html>') && value.includes('app-startup')
+          && value.includes('<meta name="gayatri-receipt-layout" content="75x90-v2">')
+          && value.includes('<meta name="gayatri-collection-date" content="v1">');
+        let source = '';
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 6_000);
+        try {
+          const response = await fetch(remoteFrontendUrl, { signal: controller.signal, cache: 'no-store' });
+          if (!response.ok) throw new Error(`Frontend update returned ${response.status}`);
+          const updatedSource = await response.text();
+          if (!isValidFrontend(updatedSource)) throw new Error('Frontend update did not pass validation');
+          source = updatedSource;
+          cache.write(updatedSource, { encoding: 'utf8' });
+        } catch {
+          if (cache.exists) {
+            const cachedSource = await cache.text();
+            if (isValidFrontend(cachedSource)) source = cachedSource;
+          }
+          if (!source) source = bundledSource;
+        } finally {
+          clearTimeout(timeout);
+        }
         if (active) setHtml(source);
       } catch (reason) {
         if (active) setError(reason instanceof Error ? reason.message : 'The dairy frontend could not be loaded.');
@@ -120,7 +148,7 @@ export function GayatriDairyWebApp() {
   const handleMessage = useCallback(async (event: WebViewMessageEvent) => {
     try {
       const message = JSON.parse(event.nativeEvent.data) as {
-        type?: string; html?: string; requestId?: string; key?: string; value?: string;
+        type?: string; html?: string; filename?: string; kind?: 'receipt' | 'roll'; width?: number; height?: number; requestId?: string; key?: string; value?: string;
         url?: string; anonKey?: string; deviceToken?: string; message?: string; source?: string; line?: number;
       };
       if (message.type === 'WEB_APP_READY') {
@@ -135,7 +163,40 @@ export function GayatriDairyWebApp() {
         return;
       }
       if (message.type === 'PRINT' && typeof message.html === 'string') {
-        await Print.printAsync({ html: message.html });
+        const width = Math.min(1000, Math.max(150, Number(message.width) || 612));
+        const height = Math.min(9000, Math.max(150, Number(message.height) || 792));
+        if (message.kind === 'roll' && Platform.OS === 'android') {
+          if (billJobRunning.current) return;
+          billJobRunning.current = true;
+          try {
+            const bill = await renderBillPdf(message.html);
+            await printBillPdf(bill.uri, bill.pages);
+          } finally { billJobRunning.current = false; }
+        } else if (message.kind === 'receipt' || (width === 213 && height === 255)) await printReceiptHtml(message.html);
+        else await Print.printAsync({ html: message.html, width, height });
+        return;
+      }
+      if (message.type === 'EXPORT_PDF' && typeof message.html === 'string') {
+        const width = Math.min(1000, Math.max(150, Number(message.width) || 612));
+        const height = Math.min(9000, Math.max(150, Number(message.height) || 792));
+        if (message.kind === 'roll' && Platform.OS === 'android') {
+          if (billJobRunning.current) return;
+          billJobRunning.current = true;
+          try {
+            const bill = await renderBillPdf(message.html);
+            if (!(await Sharing.isAvailableAsync())) throw new Error('PDF sharing is not available on this device.');
+            await Sharing.shareAsync(bill.uri, { mimeType: 'application/pdf', dialogTitle: message.filename || '10-day milk bills' });
+          } finally { billJobRunning.current = false; }
+          return;
+        }
+        const pdf = await Print.printToFileAsync({ html: message.html, width: message.kind === 'receipt' ? 213 : width, height: message.kind === 'receipt' ? 255 : height });
+        if (message.kind === 'receipt' && pdf.numberOfPages !== 1) throw new Error('The receipt must fit on one page.');
+        if (pdf.numberOfPages < 1 || !(new File(pdf.uri).size > 0)) throw new Error('The generated bill PDF is empty.');
+        if (!(await Sharing.isAvailableAsync())) throw new Error('PDF sharing is not available on this device.');
+        await Sharing.shareAsync(pdf.uri, {
+          mimeType: 'application/pdf',
+          dialogTitle: message.filename || '10-day milk bills',
+        });
         return;
       }
       if (message.type?.startsWith('SECURE_STORAGE_') && message.requestId && message.key) {
@@ -182,8 +243,8 @@ export function GayatriDairyWebApp() {
       if (message.type === 'SMS_CLEAR' && NativeModules.GayatriSms) {
         await NativeModules.GayatriSms.clear();
       }
-    } catch {
-      Alert.alert('Android service unavailable', 'The requested dairy action could not be completed on this device.');
+    } catch (reason) {
+      Alert.alert('Dairy action failed', reason instanceof Error ? reason.message : 'The requested dairy action could not be completed on this device.');
     }
   }, [ensureStartupPermissions, respondToWeb]);
 

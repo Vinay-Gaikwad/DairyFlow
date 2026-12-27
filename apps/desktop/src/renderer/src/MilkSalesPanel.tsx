@@ -90,7 +90,7 @@ export function MilkSalesPanel({ session }: { session: DairySession }) {
   const print = async (sale: SavedLocalSale) => {
     setBusy(true); setError('');
     const sent = await window.dairyFlow.printMilkSaleReceipt(makeModel(sale)).catch(() => false);
-    setMessage(sent ? 'The Marathi 79 × 150 mm sale bill was sent to the printer.' : 'Printing was cancelled or could not be completed.');
+    setMessage(sent ? 'The Marathi 75 × 90 mm sale bill was sent to the printer.' : 'Printing was cancelled or could not be completed.');
     setBusy(false);
   };
   const exportPdf = async (sale: SavedLocalSale) => {
@@ -121,7 +121,7 @@ export function MilkSalesPanel({ session }: { session: DairySession }) {
         </div>
         <p className="milk-sale-time">Sale date and time use this PC: {date.split('-').reverse().join('/')} · {soldAt}</p>
         {error && <div className="inline-error">{error}</div>}{message && <div className="inline-success">{message}</div>}
-        <button className="primary-button milk-sale-save" disabled={busy} onClick={() => void save()}>{busy ? <LoaderCircle className="spin" size={16} /> : <Save size={16} />} Save sale and create 79 × 150 mm bill</button>
+        <button className="primary-button milk-sale-save" disabled={busy} onClick={() => void save()}>{busy ? <LoaderCircle className="spin" size={16} /> : <Save size={16} />} Save sale and create 75 × 90 mm bill</button>
       </div>
       <div className="milk-sales-recent"><div className="milk-sales-recent-head"><h3>Recent sales</h3><span>{date.split('-').reverse().join('/')}</span></div>
         {sales.length ? sales.slice(0, 8).map((sale) => <div className="milk-sale-row" key={sale.id}>
@@ -129,6 +129,6 @@ export function MilkSalesPanel({ session }: { session: DairySession }) {
         </div>) : <div className="milk-sale-empty"><Milk size={20} /><span>No walk-in sales recorded today.</span></div>}
       </div>
     </div>
-    {receipt && <div className="milk-sale-receipt"><div><span><Check size={15} /> Saved bill #{numericReceipt(receipt.receiptNumber)}</span><strong>{receipt.quantityLiters} L × ₹{receipt.rate} = {formatInr(receipt.totalAmount)}</strong></div><iframe title="79 by 150 millimeter milk sale receipt preview" sandbox="" srcDoc={renderMilkSaleReceiptHtml(makeModel(receipt))} /><div className="milk-sale-receipt-actions"><button className="secondary-button" onClick={() => setReceipt(null)}>Close preview</button><button className="secondary-button" disabled={busy} onClick={() => void exportPdf(receipt)}><Share size={15} /> Save PDF</button><button className="primary-button" disabled={busy} onClick={() => void print(receipt)}><Printer size={15} /> Print bill</button></div></div>}
+    {receipt && <div className="milk-sale-receipt"><div><span><Check size={15} /> Saved bill #{numericReceipt(receipt.receiptNumber)}</span><strong>{receipt.quantityLiters} L × ₹{receipt.rate} = {formatInr(receipt.totalAmount)}</strong></div><iframe title="75 by 90 millimeter milk sale receipt preview" sandbox="" srcDoc={renderMilkSaleReceiptHtml(makeModel(receipt))} /><div className="milk-sale-receipt-actions"><button className="secondary-button" onClick={() => setReceipt(null)}>Close preview</button><button className="secondary-button" disabled={busy} onClick={() => void exportPdf(receipt)}><Share size={15} /> Save PDF</button><button className="primary-button" disabled={busy} onClick={() => void print(receipt)}><Printer size={15} /> Print bill</button></div></div>}
   </section>;
 }

@@ -2,6 +2,8 @@
 <html lang="mr">
 <head>
     <meta charset="UTF-8">
+    <meta name="gayatri-receipt-layout" content="75x90-v2">
+    <meta name="gayatri-collection-date" content="v1">
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' data:; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; form-action 'self'; object-src 'none'; base-uri 'self'">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" data-gayatri-brand-icon>
@@ -9,6 +11,15 @@
     <!-- GAYATRI_STYLES -->
     <style>
         body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        #indiv-savings-farmer-select {
+            color-scheme: light;
+            background-color: #fff;
+            color: #1f2937;
+        }
+        #indiv-savings-farmer-select option {
+            background-color: #fff;
+            color: #1f2937;
+        }
         @media (min-width: 1024px) {
             .dairy-primary-nav { overflow: visible !important; }
             .dairy-primary-nav #desktop-menu-trigger { display: inline-flex; }
@@ -145,7 +156,7 @@
         @media print {
             @page { size: auto; margin: 0; }
             @page dairyA4 { size: A4 portrait; margin: 3mm; }
-            @page receiptPage { size: 79mm 150mm; margin: 0; }
+            @page receiptPage { size: 75mm 90mm; margin: 0; }
             body {
                 background: #fff !important;
                 color: #000 !important;
@@ -157,9 +168,12 @@
             body.print-receipt {
                 page: receiptPage;
                 display: block !important;
-                width: 79mm !important;
+                width: 75mm !important;
                 min-height: 0 !important;
-                height: auto !important;
+                height: 90mm !important;
+                margin: 0 !important;
+                padding: 0 !important;
+                overflow: hidden !important;
             }
             body.print-receipt > :not(#receipt-print-area) { display: none !important; }
             body * { visibility: hidden !important; }
@@ -171,11 +185,13 @@
             }
             body.print-receipt #receipt-print-area {
                 position: static !important;
-                width: 79mm !important;
-                max-width: 79mm !important;
+                width: 75mm !important;
+                max-width: 75mm !important;
                 min-height: 0 !important;
                 box-sizing: border-box !important;
-                padding: 3mm 3mm 10mm !important;
+                height: 90mm !important;
+                padding: 4mm 5.5mm !important;
+                overflow: hidden !important;
                 margin: 0 !important;
                 font-size: 10px !important;
                 line-height: 1.3 !important;
@@ -195,6 +211,7 @@
             body.print-a4 #a4-print-container * { 
                 visibility: visible !important; 
             }
+            body.print-a4 > :not(#a4-print-container) { display: none !important; }
             body.print-a4 #a4-print-container {
                 page: dairyA4;
                 position: absolute !important;
@@ -222,32 +239,6 @@
             .no-print { display: none !important; }
             .page-break { page-break-after: always; break-after: page; }
             
-            /* Strict 2-bill per A4 page container layout */
-            .a4-page-grid {
-                height: 284mm;
-                max-height: 284mm;
-                box-sizing: border-box;
-                display: flex;
-                flex-direction: column;
-                justify-content: space-between;
-                page-break-after: always;
-                break-after: page;
-                padding: 1mm 0;
-            }
-            
-            .farmer-bill-box {
-                height: 140mm;
-                max-height: 140mm;
-                box-sizing: border-box;
-                overflow: hidden;
-                border: 1.5px solid #1a5f7a;
-                border-radius: 6px;
-                padding: 8px 10px;
-                background: #ffffff;
-                display: flex;
-                flex-direction: column;
-                justify-content: space-between;
-            }
         }
     </style>
 </head>
@@ -507,8 +498,11 @@
 
                     <!-- TODAY'S COLLECTION ENTRIES -->
                     <div class="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden">
-                        <div class="px-5 py-3 bg-gray-50 border-b border-gray-200 flex justify-between items-center">
-                            <h3 class="font-bold text-[#1a5f7a]" data-key="hdr_recent_collection">आजचे संकलन (Today's Entries)</h3>
+                        <div class="px-5 py-3 bg-gray-50 border-b border-gray-200 flex flex-wrap justify-between items-center gap-2">
+                            <label for="collection-date" class="flex flex-wrap items-center gap-2 font-bold text-[#1a5f7a]">
+                                <span>संकलन तारीख (Collection date)</span>
+                                <input type="date" id="collection-date" data-onchange="changeCollectionDate()" class="rounded-md border border-gray-300 bg-white px-2 py-1 text-sm text-gray-900" required>
+                            </label>
                             <div class="text-xs text-gray-500 font-medium" id="collection-count-badge">एकूण: 0 संकलन</div>
                         </div>
                         <div class="overflow-x-auto">
@@ -853,6 +847,7 @@
 
                     <!-- SUB-TAB 3: WHOLE DAIRY CUSTOMER SALE -->
                     <div id="cust-subcontent-whole-dairy-sale" class="cust-sale-subcontent hidden space-y-6">
+                        <p id="whole-stock-context" class="text-sm font-semibold text-slate-600">निवडलेल्या तारीख आणि सत्रासाठी दूध साठा</p>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div class="rounded-xl border border-amber-200 bg-amber-50 p-4 shadow-sm"><span class="block text-sm font-bold text-amber-900">उपलब्ध गाय दूध</span><strong id="whole-milk-stock-cow" class="mt-1 block text-2xl font-black text-amber-800">0.00 लि.</strong></div>
                             <div class="rounded-xl border border-blue-200 bg-blue-50 p-4 shadow-sm"><span class="block text-sm font-bold text-blue-900">उपलब्ध म्हैस दूध</span><strong id="whole-milk-stock-buffalo" class="mt-1 block text-2xl font-black text-blue-800">0.00 लि.</strong></div>
@@ -865,6 +860,11 @@
                                         <i class="fa-solid fa-truck-moving mr-2 text-teal-700"></i> होल डेअरी / घाऊक दूध विक्री
                                     </h4>
                                     <form id="whole-dairy-form" data-onsubmit="saveWholeDairySale(event)" class="space-y-3">
+                                        <div>
+                                            <label for="whole-dairy-sale-date" class="block text-xs font-semibold text-gray-700 mb-1">विक्री तारीख *</label>
+                                            <input id="whole-dairy-sale-date" type="date" required data-onchange="handleWholeDairySaleDateChange()" class="w-full border-gray-300 rounded-md border p-2 text-sm font-semibold">
+                                            <span class="mt-1 block text-[11px] text-gray-500">तारीख बदलल्यावर त्या दिवसाचे उपलब्ध दूध आणि विक्री नोंदी दिसतील. मागील आर्थिक वर्षासाठी आधी ते वर्ष निवडा.</span>
+                                        </div>
                                         <div>
                                             <label class="block text-xs font-semibold text-gray-700 mb-1">डेअरी / खरेदीदाराचे नाव *</label>
                                             <select id="whole-dairy-name" required class="w-full border-gray-300 rounded-md border p-2 text-sm focus:ring-[#008891]"><option value="">खरेदीदार निवडा</option></select>
@@ -934,6 +934,7 @@
                                     <div class="flex items-center space-x-3">
                                         <select id="whole-report-filter" data-onchange="renderWholeDairyReport()" class="border-gray-300 rounded-md border p-1.5 text-xs font-semibold">
                                             <option value="today">आजचा दैनिक अहवाल (Today)</option>
+                                            <option value="date">निवडलेल्या तारखेचा अहवाल (Selected date)</option>
                                             <option value="month">या महिन्याचा अहवाल (This Month)</option>
                                             <option value="pending">वसुली बाकी उधारी (Unpaid Credit)</option>
                                             <option value="all">सर्व अहवाल (All Records)</option>
@@ -1130,12 +1131,12 @@
                         
                         <!-- 1. BILLING & PAYMENTS -->
                         <div id="admin-subcontent-billing" class="admin-subcontent space-y-6">
-                            <h3 class="text-lg font-bold text-[#1a5f7a] border-b pb-2">10-दिवसांचे बिल, पेमेंट आणि A4 प्रिंट</h3>
+                            <h3 class="text-lg font-bold text-[#1a5f7a] border-b pb-2">10-दिवसांचे बिल, पेमेंट आणि 23 सेमी रोल प्रिंट</h3>
                             
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-teal-50 p-4 rounded-xl border border-teal-100">
                                 <div>
                                     <label class="block text-xs font-semibold text-gray-700 mb-1">कालावधी (Period)</label>
-                                    <select id="billing-period-select" class="w-full border-gray-300 rounded-md border p-2 text-sm">
+                                    <select id="billing-period-select" data-onchange="generateBillingData()" class="w-full border-gray-300 rounded-md border p-2 text-sm">
                                         <option value="1">1 ते 10 तारीख (1st - 10th)</option>
                                         <option value="2">11 ते 20 तारीख (11th - 20th)</option>
                                         <option value="3">21 ते अखेर तारीख (21st - End)</option>
@@ -1143,13 +1144,11 @@
                                 </div>
                                 <div>
                                     <label class="block text-xs font-semibold text-gray-700 mb-1">महिना व वर्ष</label>
-                                    <input type="month" id="billing-month" class="w-full border-gray-300 rounded-md border p-2 text-sm">
+                                    <input type="month" id="billing-month" data-onchange="generateBillingData()" class="w-full border-gray-300 rounded-md border p-2 text-sm">
                                 </div>
                                 <div class="flex items-end space-x-2">
-                                    <button data-onclick="prepareAndPrintBillingData()" class="w-full bg-[#1a5f7a] hover:bg-teal-800 text-white font-bold py-2 rounded-lg text-sm shadow transition flex items-center justify-center space-x-1.5">
-                                        <i class="fa-solid fa-print"></i>
-                                        <span>बिल तयार करा, जतन करा व प्रिंट करा</span>
-                                    </button>
+                                    <button data-billing-document-action data-onclick="prepareAndPrintBillingData('pdf')" class="w-1/2 bg-[#1a5f7a] hover:bg-teal-800 text-white font-bold py-2 rounded-lg text-sm shadow transition"><i class="fa-solid fa-file-pdf mr-1"></i>PDF जतन करा</button>
+                                    <button data-billing-document-action data-onclick="prepareAndPrintBillingData('print')" class="w-1/2 bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2 rounded-lg text-sm shadow transition"><i class="fa-solid fa-print mr-1"></i>प्रिंट करा</button>
                                 </div>
                             </div>
 
@@ -1354,14 +1353,20 @@
                             <div id="savings-subcontent-individual-savings" class="savings-subcontent hidden space-y-4">
                                 <div class="flex flex-wrap items-end gap-3">
                                     <div class="max-w-md flex-1 min-w-[240px]">
-                                        <label class="block text-xs font-semibold text-gray-700 mb-1">उत्पादक निवडा (Select Farmer):</label>
-                                        <select id="indiv-savings-farmer-select" data-onchange="renderIndividualSavingsDetails()" class="w-full border-gray-300 rounded-md border p-2 text-sm font-semibold text-gray-800 focus:ring-[#008891]">
+                                        <label for="indiv-savings-farmer-select" class="block text-xs font-semibold text-gray-700 mb-1">उत्पादक निवडा (Select Farmer):</label>
+                                        <select id="indiv-savings-farmer-select" data-onchange="handleIndividualSavingsFarmerSelection()" class="w-full border-gray-300 rounded-md border bg-white p-2 text-sm font-semibold text-gray-800 focus:ring-[#008891]">
                                         </select>
+                                        <div class="mt-2 flex gap-2">
+                                            <input id="indiv-savings-farmer-code" type="text" inputmode="numeric" autocomplete="off" aria-label="उत्पादक कोड" placeholder="उत्पादक कोड टाका" data-onkeyup="selectIndividualSavingsFarmerByCode(event)" class="min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 placeholder:text-gray-400 focus:border-[#008891] focus:outline-none focus:ring-1 focus:ring-[#008891]">
+                                            <button type="button" data-onclick="selectIndividualSavingsFarmerByCode()" class="shrink-0 rounded-md bg-[#1a5f7a] px-3 py-2 text-xs font-bold text-white hover:bg-teal-800">कोडने निवडा</button>
+                                        </div>
                                     </div>
                                     <button data-onclick="exportIndividualSavingsPdf()" class="rounded-lg bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white shadow hover:bg-emerald-800">
                                         <i class="fa-solid fa-file-pdf mr-2"></i>उत्पादकाची बचत PDF
                                     </button>
                                 </div>
+
+                                <p id="indiv-savings-selected-farmer" class="text-sm font-semibold text-teal-900" aria-live="polite">बचत पाहण्यासाठी उत्पादक निवडा.</p>
 
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
                                     <div class="bg-emerald-50 border border-emerald-200 p-4 rounded-xl shadow-sm">
@@ -1682,16 +1687,32 @@
         </div>
     </div>
 
+    <style id="receipt-layout-styles">
+        #receipt-print-area { box-sizing: border-box; padding: 4mm 5.5mm !important; color: #111; font-family: "Nirmala UI", "Noto Sans Devanagari", Mangal, Arial, sans-serif; font-weight: 600; font-size: 10pt !important; line-height: 1.28 !important; }
+        #receipt-print-area .receipt-heading { text-align: center; font-size: 12pt !important; font-weight: 700; margin: 0 0 1.5mm !important; }
+        #receipt-print-area .receipt-info, #receipt-print-area #receipt-deductions-container, #receipt-print-area #receipt-balances-container { font-size: inherit !important; border: 0 !important; padding: 0 !important; margin: 0 !important; }
+        #receipt-print-area .receipt-info > div, #receipt-print-area #receipt-deductions-container > div, #receipt-print-area #receipt-balances-container > div { display: flex; justify-content: space-between; gap: 1mm; padding: .35mm 0 !important; font-size: inherit !important; background: none !important; margin: 0 !important; }
+        #receipt-print-area .receipt-info > div > span:first-child, #receipt-print-area #receipt-deductions-container > div > span:first-child, #receipt-print-area #receipt-balances-container > div > span:first-child { flex: 0 0 auto; max-width: 58%; }
+        #receipt-print-area span:last-child { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+        #receipt-print-area table { width: 100% !important; table-layout: fixed; border-collapse: collapse; font-size: inherit !important; margin: 0 !important; border: 0 !important; }
+        #receipt-print-area td { padding: .35mm 0 !important; vertical-align: top; overflow-wrap: anywhere; }
+        #receipt-print-area td:first-child { width: 58% !important; }
+        #receipt-print-area td:last-child { text-align: right; }
+        #receipt-print-area tr { border: 0 !important; }
+        #receipt-print-area .receipt-rule { border-bottom: 1px dashed #333 !important; margin-bottom: 1mm !important; padding-bottom: 1mm !important; }
+        #receipt-print-area #receipt-grand-total-row { border-top: 1px solid #333 !important; font-weight: 700; }
+        #receipt-print-area .receipt-footer { text-align: center; font-size: 9pt !important; font-weight: 700; margin-top: 1mm !important; }
+    </style>
     <!-- THERMAL RECEIPT PRINT AREA -->
     <div id="receipt-print-area" class="hidden">
-        <div style="text-align: center; font-size: 13px; font-weight: 800; margin-bottom: 4px;">गायत्री दूध संकलन, शिराळा</div>
-        <div style="font-size: 12px; font-weight: 600; border-bottom: 1px dashed #000; padding-bottom: 5px; margin-bottom: 5px;">
+        <div class="receipt-heading">गायत्री दूध संकलन, शिराळा</div>
+        <div class="receipt-info receipt-rule">
             <div style="display: flex; justify-content: space-between;"><span><strong>तारीख व वेळ:</strong></span><span id="receipt-date-time">--</span></div>
             <div style="display: flex; justify-content: space-between;"><span><strong>ग्राहक/उत्पादक कोड:</strong></span><span id="receipt-farmer-code">--</span></div>
             <div style="display: flex; justify-content: space-between;"><span><strong>नाव:</strong></span><span id="receipt-farmer-name">--</span></div>
             <div style="display: flex; justify-content: space-between;"><span><strong>दूध प्रकार:</strong></span><span id="receipt-milk-type">--</span></div>
         </div>
-        <table style="width: 100%; font-size: 12px; font-weight: 600; text-align: left; border-bottom: 1px dashed #000; margin-bottom: 5px;">
+        <table class="receipt-rule">
             <tr><td>लिटर (Liters):</td><td style="text-align: right; font-weight: bold;" id="receipt-liters">0.0</td></tr>
             <tr id="receipt-fat-snf-row"><td>FAT/SNF:</td><td style="text-align: right;" id="receipt-fat-snf">0.0 / 0.0</td></tr>
             <tr><td>दर (Rate ₹/L):</td><td style="text-align: right;" id="receipt-rate">₹ 0.00</td></tr>
@@ -1699,18 +1720,18 @@
             <tr id="receipt-credit-previous-row" style="display: none;"><td>मागील उधारी बाकी:</td><td style="text-align: right;" id="receipt-credit-previous">₹ 0.00</td></tr>
             <tr id="receipt-grand-total-row" style="display: none; font-weight: bold; border-top: 1px solid #111; font-size: 12px;"><td>एकूण देय (Gross + मागील बाकी):</td><td style="text-align: right;" id="receipt-grand-total">₹ 0.00</td></tr>
         </table>
-        <div id="receipt-deductions-container" style="font-size: 11.5px; font-weight: 600; border-bottom: 1px dashed #000; padding-bottom: 5px; margin-bottom: 5px;">
+        <div id="receipt-deductions-container" class="receipt-rule">
             <div style="display: flex; justify-content: space-between;"><span>(-) बचत कपात:</span><span id="receipt-savings">₹ 0</span></div>
             <div style="display: flex; justify-content: space-between;"><span>(-) कर्ज/अ‍ॅडव्हान्स कपात:</span><span id="receipt-loan-ded">₹ 0</span></div>
             <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: 12px; margin-top: 3px; background: #eee; padding: 2px;">
                 <span>निव्वळ देय (Net):</span><span id="receipt-net">₹ 0.00</span>
             </div>
         </div>
-        <div id="receipt-balances-container" style="font-size: 11px; font-weight: 600; border-bottom: 1px dashed #000; padding-bottom: 5px; margin-bottom: 5px;">
+        <div id="receipt-balances-container" class="receipt-rule">
             <div style="display: flex; justify-content: space-between;"><span>एकूण जमा बचत:</span><span id="receipt-total-savings">₹ 0</span></div>
             <div style="display: flex; justify-content: space-between;"><span>एकूण बाकी कर्ज/अ‍ॅडव्हान्स:</span><span id="receipt-total-loan-bal">₹ 0</span></div>
         </div>
-        <div style="text-align: center; font-size: 11px; margin-top: 5px; font-weight: bold;"> धन्यवाद! पुन्हा या. </div>
+        <div class="receipt-footer">धन्यवाद! पुन्हा या.</div>
     </div>
 
     <!-- A4 PRINT CONTAINER -->

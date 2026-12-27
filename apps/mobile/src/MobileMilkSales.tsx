@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { LocalizedInput as TextInput, LocalizedText as Text } from './localization';
-import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Check, Printer, Share2 } from 'lucide-react-native';
 import type { DairySession } from '@dairyflow/shared';
@@ -9,6 +8,7 @@ import type { LocalDashboardMetrics, SavedLocalSale } from '@dairyflow/database/
 import { sumMoney } from '@dairyflow/domain';
 import { formatInr } from '@dairyflow/utils';
 import { renderMilkSaleReceiptHtml } from '@dairyflow/printing';
+import { printReceiptHtml, saveReceiptPdf } from './receipt-print';
 import { getMobileStore } from './mobile-store';
 
 type MilkType = 'COW' | 'BUFFALO';
@@ -70,8 +70,8 @@ export function MobileMilkSales({ session }: { session: DairySession }) {
   const print = async (saved: SavedLocalSale) => {
     setBusy(true); setError(''); setMessage('');
     try {
-      await Print.printAsync({ html: renderMilkSaleReceiptHtml(model(saved)) });
-      setMessage('The Marathi 79 × 150 mm sale bill is ready to print.');
+      await printReceiptHtml(renderMilkSaleReceiptHtml(model(saved)));
+      setMessage('The Marathi 75 × 90 mm sale bill is ready to print.');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The sale bill could not be opened.');
     } finally { setBusy(false); }
@@ -80,7 +80,7 @@ export function MobileMilkSales({ session }: { session: DairySession }) {
     setBusy(true); setError(''); setMessage('');
     try {
       if (!(await Sharing.isAvailableAsync())) throw new Error('PDF sharing is not available on this phone.');
-      const { uri } = await Print.printToFileAsync({ html: renderMilkSaleReceiptHtml(model(saved)) });
+      const uri = await saveReceiptPdf(renderMilkSaleReceiptHtml(model(saved)));
       await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'दूध विक्री पावती' });
       setMessage('The Marathi sale bill PDF is ready to save or share.');
     } catch (reason) {
@@ -130,7 +130,7 @@ export function MobileMilkSales({ session }: { session: DairySession }) {
     {receipt ? <View style={styles.receiptCard}>
       <Text style={styles.receiptTitle}>Sale saved · Bill #{receiptSequence(receipt.receiptNumber)}</Text>
       <Text style={styles.receiptInfo}>{receipt.quantityLiters} L × {formatInr(receipt.rate)} = {formatInr(receipt.totalAmount)}</Text>
-      <View style={styles.actions}><Pressable disabled={busy} onPress={() => void print(receipt)} style={styles.action}><Printer color="#405dec" size={14} /><Text style={styles.actionText}>Print 79 × 150 mm</Text></Pressable><Pressable disabled={busy} onPress={() => void sharePdf(receipt)} style={styles.action}><Share2 color="#405dec" size={14} /><Text style={styles.actionText}>Save PDF</Text></Pressable></View>
+      <View style={styles.actions}><Pressable disabled={busy} onPress={() => void print(receipt)} style={styles.action}><Printer color="#405dec" size={14} /><Text style={styles.actionText}>Print 75 × 90 mm</Text></Pressable><Pressable disabled={busy} onPress={() => void sharePdf(receipt)} style={styles.action}><Share2 color="#405dec" size={14} /><Text style={styles.actionText}>Save PDF</Text></Pressable></View>
     </View> : null}
     <View style={styles.recentHeading}><Text style={styles.recentTitle}>Recent sales · {displayDate(today)}</Text><Pressable onPress={refresh}><Text style={styles.refresh}>Refresh</Text></Pressable></View>
     {sales.length ? sales.slice(0, 12).map((sale) => <View key={sale.id} style={styles.saleRow}>

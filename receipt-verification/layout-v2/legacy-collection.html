@@ -1,0 +1,52 @@
+<!doctype html><html lang="mr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+                    @page { size: 75mm 90mm; margin: 0; }
+                    * { box-sizing: border-box; }
+                    html, body { margin: 0; padding: 0; width: 75mm; height: 90mm; overflow: hidden; background: white; color: black; font-family: "Nirmala UI", "Noto Sans Devanagari", Mangal, Arial, sans-serif; }
+                    #receipt-print-area { display: block; width: 75mm; height: 90mm; margin: 0; padding: 0; overflow: hidden; overflow-wrap: anywhere; font-size: 10px; line-height: 1.25; }
+                    #receipt-print-area table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+                    #receipt-print-area td { padding: 1px 0; vertical-align: top; overflow-wrap: anywhere; }
+                    #receipt-print-area td:first-child { width: 62%; }
+                    #receipt-print-area td:last-child { text-align: right; }
+                </style><style>
+        #receipt-print-area { box-sizing: border-box; padding: 4mm 5.5mm !important; color: #111; font-family: "Nirmala UI", "Noto Sans Devanagari", Mangal, Arial, sans-serif; font-weight: 600; font-size: 10pt !important; line-height: 1.28 !important; }
+        #receipt-print-area .receipt-heading { text-align: center; font-size: 12pt !important; font-weight: 700; margin: 0 0 1.5mm !important; }
+        #receipt-print-area .receipt-info, #receipt-print-area #receipt-deductions-container, #receipt-print-area #receipt-balances-container { font-size: inherit !important; border: 0 !important; padding: 0 !important; margin: 0 !important; }
+        #receipt-print-area .receipt-info > div, #receipt-print-area #receipt-deductions-container > div, #receipt-print-area #receipt-balances-container > div { display: flex; justify-content: space-between; gap: 1mm; padding: .35mm 0 !important; font-size: inherit !important; background: none !important; margin: 0 !important; }
+        #receipt-print-area span:last-child { text-align: right; min-width: 0; overflow-wrap: anywhere; }
+        #receipt-print-area table { width: 100% !important; table-layout: fixed; border-collapse: collapse; font-size: inherit !important; margin: 0 !important; border: 0 !important; }
+        #receipt-print-area td { padding: .35mm 0 !important; vertical-align: top; overflow-wrap: anywhere; }
+        #receipt-print-area td:first-child { width: 58% !important; }
+        #receipt-print-area td:last-child { text-align: right; }
+        #receipt-print-area tr { border: 0 !important; }
+        #receipt-print-area .receipt-rule { border-bottom: 1px dashed #333 !important; margin-bottom: 1mm !important; padding-bottom: 1mm !important; }
+        #receipt-print-area #receipt-grand-total-row { border-top: 1px solid #333 !important; font-weight: 700; }
+        #receipt-print-area .receipt-footer { text-align: center; font-size: 9pt !important; font-weight: 700; margin-top: 1mm !important; }
+    </style></head><body><div id="receipt-print-area" class=""><div style="zoom: 0.848119;">
+        <div class="receipt-heading">गायत्री दूध संकलन, शिराळा</div>
+        <div class="receipt-info receipt-rule">
+            <div style="display: flex; justify-content: space-between;"><span><strong>तारीख व वेळ:</strong></span><span id="receipt-date-time">26/12/2026 12:40</span></div>
+            <div style="display: flex; justify-content: space-between;"><span><strong>ग्राहक/उत्पादक कोड:</strong></span><span id="receipt-farmer-code">1</span></div>
+            <div style="display: flex; justify-content: space-between;"><span><strong>नाव:</strong></span><span id="receipt-farmer-name">श्री गणपत विठ्ठल पाटील आणि कुटुंब दूध उत्पादक श्री गणपत विठ्ठल पाटील आणि कुटुंब दूध उत्पादक श्री गणपत विठ्ठल पाटील आणि कुटुंब दूध उत्पादक </span></div>
+            <div style="display: flex; justify-content: space-between;"><span><strong>दूध प्रकार:</strong></span><span id="receipt-milk-type">गाय</span></div>
+        </div>
+        <table class="receipt-rule">
+            <tbody><tr><td>लिटर (Liters):</td><td style="text-align: right; font-weight: bold;" id="receipt-liters">12345.0 L</td></tr>
+            <tr id="receipt-fat-snf-row"><td>FAT/SNF:</td><td style="text-align: right;" id="receipt-fat-snf">4.2 / 8.5</td></tr>
+            <tr><td>दर (Rate ₹/L):</td><td style="text-align: right;" id="receipt-rate">₹ 40.00</td></tr>
+            <tr style="font-weight: bold; border-top: 1px dotted #ccc;"><td>एकूण बिल (Gross):</td><td style="text-align: right;" id="receipt-gross">₹ 123456789.00</td></tr>
+            <tr id="receipt-credit-previous-row" style="display: none;"><td>मागील उधारी बाकी:</td><td style="text-align: right;" id="receipt-credit-previous">₹ 0.00</td></tr>
+            <tr id="receipt-grand-total-row" style="display: none; font-weight: bold; border-top: 1px solid #111; font-size: 12px;"><td>एकूण देय (Gross + मागील बाकी):</td><td style="text-align: right;" id="receipt-grand-total">₹ 0.00</td></tr>
+        </tbody></table>
+        <div id="receipt-deductions-container" class="receipt-rule">
+            <div style="display: flex; justify-content: space-between;"><span>(-) बचत कपात:</span><span id="receipt-savings">₹ 2</span></div>
+            <div style="display: flex; justify-content: space-between;"><span>(-) कर्ज/अ‍ॅडव्हान्स कपात:</span><span id="receipt-loan-ded">₹ 0</span></div>
+            <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: 12px; margin-top: 3px; background: #eee; padding: 2px;">
+                <span>निव्वळ देय (Net):</span><span id="receipt-net">₹ 123456787.00</span>
+            </div>
+        </div>
+        <div id="receipt-balances-container" class="receipt-rule">
+            <div style="display: flex; justify-content: space-between;"><span>एकूण जमा बचत:</span><span id="receipt-total-savings">₹ 0</span></div>
+            <div style="display: flex; justify-content: space-between;"><span>एकूण बाकी कर्ज/अ‍ॅडव्हान्स:</span><span id="receipt-total-loan-bal">₹ 0</span></div>
+        </div>
+        <div class="receipt-footer">धन्यवाद! पुन्हा या.</div>
+    </div></div></body></html>

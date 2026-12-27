@@ -4,7 +4,6 @@ import DateTimePicker, { type DateTimePickerEvent } from '@react-native-communit
 import { LocalizedText as Text, LocalizedInput as TextInput } from './localization';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Network from 'expo-network';
-import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { Download, Printer, RefreshCw, Search, Trash2 } from 'lucide-react-native';
 import type { LoanTransactionSnapshot, SavedLocalCollection } from '@dairyflow/database/local-store';
@@ -14,6 +13,7 @@ import { displayReceiptNumber, displayTime12, formatInr, systemLocalDateTime } f
 import { sumMoney } from '@dairyflow/domain';
 import { getMobileStore } from './mobile-store';
 import { supabase } from './supabase';
+import { printReceiptHtml, saveReceiptPdf } from './receipt-print';
 
 const pageSize = 100;
 type ShiftFilter = 'ALL' | 'MORNING' | 'EVENING';
@@ -80,7 +80,7 @@ export function MobileRecords({ session }: { session: DairySession }) {
   const printReceipt = async () => {
     if (!model || selected?.voidedAt) return;
     setWorking('print'); setError(''); setMessage('');
-    try { await Print.printAsync({ html: renderDailyReceiptHtml(model) }); setMessage('Receipt opened in Android Print. Select a printer or save as PDF.'); }
+    try { await printReceiptHtml(renderDailyReceiptHtml(model)); setMessage('Receipt opened in Android Print. Select a printer or save as PDF.'); }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'The receipt could not be printed.'); }
     finally { setWorking(''); }
   };
@@ -90,7 +90,7 @@ export function MobileRecords({ session }: { session: DairySession }) {
     setWorking('share'); setError(''); setMessage('');
     try {
       if (!(await Sharing.isAvailableAsync())) throw new Error('PDF sharing is not available on this phone.');
-      const { uri } = await Print.printToFileAsync({ html: renderDailyReceiptHtml(model) });
+      const uri = await saveReceiptPdf(renderDailyReceiptHtml(model));
       await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: `Receipt ${selected?.receiptNumber ?? ''}` });
       setMessage('Receipt PDF opened in the Android share sheet.');
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Receipt PDF could not be shared.'); }

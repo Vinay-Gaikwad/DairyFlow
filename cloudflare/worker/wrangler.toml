@@ -2,6 +2,11 @@ name = "dairyflow-api"
 main = "src/index.ts"
 compatibility_date = "2026-09-29"
 
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
 [vars]
 ALLOWED_ORIGINS = "null"
 

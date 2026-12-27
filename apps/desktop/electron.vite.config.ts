@@ -40,9 +40,13 @@ export default defineConfig(({ mode }) => {
     preload: {
       build: {
         rollupOptions: {
+          input: {
+            index: resolve(appDir, 'src/preload/index.ts'),
+            'gayatri-print': resolve(appDir, 'src/preload/gayatri-print.ts'),
+          },
           output: {
             format: 'cjs',
-            entryFileNames: 'index.cjs',
+            entryFileNames: '[name].cjs',
           },
         },
       },

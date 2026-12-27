@@ -4,6 +4,7 @@ import { LocalizedText as Text } from './localization';
 import * as Print from 'expo-print';
 import { Check, Printer } from 'lucide-react-native';
 import type { DairySession } from '@dairyflow/shared';
+import { printReceiptHtml } from './receipt-print';
 
 export function MobilePrinters({ session }: { session: DairySession }) {
   const [working, setWorking] = useState<'RECEIPT' | 'A5' | null>(null);
@@ -14,9 +15,10 @@ export function MobilePrinters({ session }: { session: DairySession }) {
     setWorking(format); setError(''); setMessage('');
     try {
       const html = format === 'RECEIPT' ? receiptTestHtml(session) : a5TestHtml(session);
-      await Print.printAsync({ html });
+      if (format === 'RECEIPT') await printReceiptHtml(html);
+      else await Print.printAsync({ html });
       setMessage(format === 'RECEIPT'
-        ? 'The 79 × 150 mm receipt test opened in Android Print. Choose an installed printer or Save as PDF.'
+        ? 'The 75 × 90 mm receipt test opened in Android Print. Choose an installed printer or Save as PDF.'
         : 'The A5 test page opened in Android Print. Choose an installed printer or Save as PDF.');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The Android print dialog could not be opened.');
@@ -29,7 +31,7 @@ export function MobilePrinters({ session }: { session: DairySession }) {
     <View style={styles.testHeading}><Text style={styles.sectionTitle}>Test print layouts</Text><Text style={styles.subtitle}>Test pages contain dairy details only and no customer data.</Text></View>
     <Pressable accessibilityRole="button" disabled={working !== null} onPress={() => void printTest('RECEIPT')} style={[styles.testButton, working !== null && styles.disabled]}>
       {working === 'RECEIPT' ? <ActivityIndicator color="#425ff0" /> : <Printer color="#425ff0" size={17} />}
-      <View style={styles.buttonCopy}><Text style={styles.buttonTitle}>Test 79 × 150 mm receipt</Text><Text style={styles.buttonDetail}>79 mm paper width · 150 mm page height</Text></View>
+      <View style={styles.buttonCopy}><Text style={styles.buttonTitle}>Test 75 × 90 mm receipt</Text><Text style={styles.buttonDetail}>75 mm paper width · 90 mm page height</Text></View>
     </Pressable>
     <Pressable accessibilityRole="button" disabled={working !== null} onPress={() => void printTest('A5')} style={[styles.testButton, working !== null && styles.disabled]}>
       {working === 'A5' ? <ActivityIndicator color="#425ff0" /> : <Printer color="#425ff0" size={17} />}
@@ -44,7 +46,7 @@ export function MobilePrinters({ session }: { session: DairySession }) {
 function receiptTestHtml(session: DairySession): string {
   const name = escapeHtml(session.dairyName);
   const code = escapeHtml(session.dairyCode);
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DairyFlow receipt print test</title><style>@page{size:79mm 150mm;margin:4mm}*{box-sizing:border-box}html,body{margin:0;padding:0;width:79mm;font-family:Arial,sans-serif;color:#111}.test{width:79mm;height:150mm;border:1px dashed #555;padding:5mm;display:flex;flex-direction:column;justify-content:center;text-align:center}.name{font-size:9pt;font-weight:bold;overflow-wrap:anywhere}.code{font-size:6pt;margin:3px 0 7px}.label{font-size:7pt;border-top:1px dashed #555;padding-top:5px}.mark{font-size:6pt;margin-top:5px;color:#555}@media screen{body{width:79mm;min-height:150mm}}</style></head><body><main class="test"><div class="name">${name}</div><div class="code">DAIRY CODE ${code}</div><div class="label">DAIRYFLOW PRINT TEST<br>79 × 150 mm receipt</div><div class="mark">No customer data</div></main></body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DairyFlow receipt print test</title><style>@page{size:75mm 90mm;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;width:75mm;font-family:Arial,sans-serif;color:#111}.test{width:73mm;height:88mm;margin:1mm auto;border:1px dashed #555;padding:2mm;text-align:center}.name{font-size:9pt;font-weight:bold;overflow-wrap:anywhere}.code{font-size:6pt;margin:3px 0 7px}.label{font-size:7pt;border-top:1px dashed #555;padding-top:5px}.mark{font-size:6pt;margin-top:5px;color:#555}</style></head><body><main class="test"><div class="name">${name}</div><div class="code">DAIRY CODE ${code}</div><div class="label">DAIRYFLOW PRINT TEST<br>75 × 90 mm receipt</div><div class="mark">No customer data</div></main></body></html>`;
 }
 
 function a5TestHtml(session: DairySession): string {

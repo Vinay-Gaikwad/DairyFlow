@@ -7,6 +7,7 @@ interface Env {
   SUPABASE_ANON_KEY: string;
   ALLOWED_ORIGINS: string;
   DAIRY_CODE_LIMITER: RateLimitBinding;
+  ASSETS: { fetch(request: Request): Promise<Response> };
 }
 
 interface DairyLookup {
@@ -48,7 +49,14 @@ export default {
       }
       return result;
     }
-    if (new URL(request.url).pathname !== '/api/dairy/resolve' || request.method !== 'POST') {
+    const pathname = new URL(request.url).pathname;
+    if (pathname !== '/api/dairy/resolve') {
+      const asset = await env.ASSETS.fetch(request);
+      const headers = new Headers(asset.headers);
+      if (pathname.startsWith('/app/')) headers.set('cache-control', 'no-store, max-age=0');
+      return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
+    }
+    if (request.method !== 'POST') {
       return response({ error: 'Not found' }, 404, origin, allowedOrigins);
     }
     if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {

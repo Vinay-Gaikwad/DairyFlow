@@ -75,6 +75,12 @@ export interface SettlementStatementModel {
   footerMessage: string;
 }
 
+/** A4 landscape gives the morning and evening columns room to remain legible. */
+export function settlementStatementPageSize(model: SettlementStatementModel): { width: number; height: number } {
+  void model;
+  return { width: 297_000, height: 210_000 };
+}
+
 export interface CollectionReportPdfRow {
   receiptNumber: string;
   date: string;
@@ -150,6 +156,18 @@ function escapeHtml(value: string): string {
   });
 }
 
+/** Receipt paper size in microns. */
+export const RECEIPT_PAGE_SIZE = { width: 75_000, height: 90_000 } as const;
+
+// Set the size before handing HTML to a print service. Android's print WebView
+// does not enable JavaScript. Allow extra room for Devanagari and wrapped values.
+function receiptFontSize(values: (string | null)[], baseLines: number): number {
+  const extraLines = values.reduce<number>((sum, value) => sum + Math.max(0, Math.ceil((value?.length ?? 0) / 22) - 1), 0);
+  const size = Math.min(9, 9 * Math.sqrt(20 / (baseLines + extraLines)));
+  if (size < 4) throw new Error('Receipt text is too long for one 75 × 90 mm page. Shorten the name or note.');
+  return size;
+}
+
 export function renderDailyReceiptHtml(model: DailyReceiptModel): string {
   const text = (value: string | null) => escapeHtml(value ?? '—');
   const line = (label: string, value: string | null) =>
@@ -159,13 +177,14 @@ export function renderDailyReceiptHtml(model: DailyReceiptModel): string {
 <html lang="mr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>दूध पावती ${text(model.receiptNumber)}</title>
 <style>
-@page{size:79mm 150mm;margin:0}
-*{box-sizing:border-box}html,body{margin:0;padding:0;width:79mm;font-family:Arial,sans-serif;color:#111}
-.receipt{width:79mm;padding:3mm;font-size:9pt;line-height:1.3}.rule{border-top:1px dashed #333;margin:2px 0}
-.line{display:flex;justify-content:space-between;gap:3px;white-space:normal}.line span{overflow:hidden;text-overflow:ellipsis;font-weight:700}.line strong{font-weight:700;text-align:right;max-width:68%;overflow-wrap:anywhere}
-.net{font-size:9pt;font-weight:700}.footer{text-align:center;font-size:6pt;margin-top:3px;overflow-wrap:anywhere}
-@media screen{body{min-height:0;background:#fff}.receipt{outline:1px solid #d1d5db;min-height:0}}
-</style></head><body><main class="receipt">
+@page{size:75mm 90mm;margin:0}
+*{box-sizing:border-box}html,body{margin:0;padding:0;width:75mm;height:90mm;overflow:hidden;font-family:"Nirmala UI","Noto Sans Devanagari",Mangal,Arial,sans-serif;color:#111}
+.receipt{width:75mm;height:90mm;margin:0;padding:0;overflow:hidden;font-size:${receiptFontSize([model.customerName, model.receiptNumber, model.footerMessage, model.netAmount, model.grossAmount], 13)}pt;line-height:1.3}.rule{border-top:1px dashed #333;margin:2px 0}
+.line{display:flex;justify-content:space-between;gap:3px;white-space:normal;overflow-wrap:anywhere}.line span{font-weight:700;min-width:0}.line strong{font-weight:700;text-align:right;max-width:68%;min-width:0;overflow-wrap:anywhere}
+.net{font-size:1em;font-weight:700}.footer{text-align:center;font-size:.67em;margin-top:3px;overflow-wrap:anywhere}
+.receipt{padding:4mm 5.5mm}.heading{text-align:center;font-size:1.2em;font-weight:700;margin:0 0 1.5mm}.line{padding:.35mm 0}.footer,.foot{font-size:.9em;margin-top:1mm}
+@media screen{body{min-height:0;background:#fff}.receipt{min-height:0}}
+</style></head><body><main class="receipt"><div class="heading">${text(model.dairyName)}</div>
 ${line('दिनांक / वेळ', `${model.date} ${model.time}`)}${line('पावती क्रमांक', model.receiptNumber)}
 ${line('ग्राहक', `${model.customerCode} ${model.customerName}`)}${line('पाळी / दूध', `${model.shift === 'Morning' ? 'सकाळ' : model.shift === 'Evening' ? 'संध्याकाळ' : model.shift} / ${model.milkType === 'Cow' ? 'गायीचे दूध' : model.milkType === 'Buffalo' ? 'म्हशीचे दूध' : model.milkType}`)}
 <div class="rule"></div>${line('प्रमाण (लि.)', model.quantityLiters)}${line('फॅट / SNF / CLR', `${model.fat} / ${model.snf ?? '—'} / ${model.clr ?? '—'}`)}
@@ -183,12 +202,13 @@ export function renderMilkSaleReceiptHtml(model: MilkSaleReceiptModel): string {
   return `<!doctype html><html lang="mr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>विक्री पावती ${text(model.receiptNumber)}</title>
 <style>
-@page{size:79mm 150mm;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;width:79mm;font-family:Arial,sans-serif;color:#111}
-.receipt{width:79mm;padding:3mm;font-size:9pt;line-height:1.3}.rule{border-top:1px dashed #333;margin:3px 0}
-.line{display:flex;justify-content:space-between;gap:4px;margin:2px 0}.line span{color:#111;font-weight:700}.line strong{text-align:right;font-weight:700;overflow-wrap:anywhere}
-.total{font-size:9pt;font-weight:700}.foot{text-align:center;font-size:6pt;margin-top:4px;font-weight:700}
-@media screen{body{min-height:0;background:#fff}.receipt{outline:1px solid #d1d5db;min-height:0}}
-</style></head><body><main class="receipt">
+@page{size:75mm 90mm;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;width:75mm;height:90mm;overflow:hidden;font-family:"Nirmala UI","Noto Sans Devanagari",Mangal,Arial,sans-serif;color:#111}
+.receipt{width:75mm;height:90mm;margin:0;padding:0;overflow:hidden;font-size:${receiptFontSize([model.receiptNumber, model.note, model.totalAmount], 8)}pt;line-height:1.3}.rule{border-top:1px dashed #333;margin:3px 0}
+.line{display:flex;justify-content:space-between;gap:4px;margin:2px 0;overflow-wrap:anywhere}.line span{color:#111;font-weight:700;min-width:0}.line strong{text-align:right;font-weight:700;min-width:0;max-width:68%;overflow-wrap:anywhere}
+.total{font-size:1em;font-weight:700}.foot{text-align:center;font-size:.67em;margin-top:4px;font-weight:700}
+.receipt{padding:4mm 5.5mm}.heading{text-align:center;font-size:1.2em;font-weight:700;margin:0 0 1.5mm}.line{padding:.35mm 0;margin:0}.foot{font-size:.9em;margin-top:1mm}
+@media screen{body{min-height:0;background:#fff}.receipt{min-height:0}}
+</style></head><body><main class="receipt"><div class="heading">${text(model.dairyName)}</div>
 ${line('दिनांक / वेळ', `${model.date} · ${model.time}`)}${line('पावती क्रमांक', model.receiptNumber)}
 ${line('दूध', milkName)}${line('प्रमाण (लिटर)', model.quantityLiters)}${line('दर (₹ / लिटर)', model.rate)}
 <div class="rule"></div><div class="line total"><span>एकूण रक्कम</span><strong>${text(model.totalAmount)}</strong></div>
@@ -227,12 +247,15 @@ export function renderSettlementStatementHtml(model: SettlementStatementModel): 
   const morningTotal = aggregate('MORNING');
   const eveningTotal = aggregate('EVENING');
   const totalRow = [...morningTotal, ...eveningTotal].map((value) => `<td>${text(value)}</td>`).join('');
+  const pageSize = settlementStatementPageSize(model);
+  const pageWidthMm = pageSize.width / 1000;
+  const pageHeightMm = pageSize.height / 1000;
   return `<!doctype html><html lang="mr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${text(model.customerName)} · ${text(model.billNumber)}</title><style>
-@page{size:A4 landscape;margin:6mm}*{box-sizing:border-box}html,body{margin:0;padding:0;font-family:"Nirmala UI","Noto Sans Devanagari",Mangal,Arial,sans-serif;color:#111}
-body{font-size:6pt;line-height:1.18}.statement{width:100%}.receipt-title{text-align:center;background:#e6e6e6;font-size:10pt;font-weight:700;padding:1.5mm}.brand{text-align:center;margin:1.5mm 0}.brand h1{margin:0;font-size:12pt}.brand p{margin:1mm}.customer{display:flex;justify-content:space-between;align-items:center;font-size:8pt;margin:2mm 0}.period{text-align:center;font-weight:600;margin:1mm 0 2mm}
+@page{size:${pageWidthMm}mm ${pageHeightMm}mm;margin:5mm}*{box-sizing:border-box}html,body{margin:0;padding:0;font-family:"Nirmala UI","Noto Sans Devanagari",Mangal,Arial,sans-serif;color:#111}
+body{font-size:6pt;line-height:1.18}.statement{width:100%;break-inside:avoid}.receipt-title{text-align:center;background:#e6e6e6;font-size:10pt;font-weight:700;padding:1.5mm}.brand{text-align:center;margin:1.5mm 0}.brand h1{margin:0;font-size:12pt}.brand p{margin:1mm}.customer{display:flex;justify-content:space-between;align-items:center;font-size:8pt;margin:2mm 0}.period{text-align:center;font-weight:600;margin:1mm 0 2mm}
 table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:5.2pt}thead{display:table-header-group}tr{break-inside:avoid}th,td{border:1px solid #222;padding:.85mm .45mm;text-align:center;vertical-align:middle;overflow-wrap:anywhere}th{background:#ededed;font-weight:700}.numeric{font-variant-numeric:tabular-nums}.total td{font-weight:700;background:#f4f4f4}.summary{display:grid;grid-template-columns:1fr 1fr 1fr 1fr 1.35fr;gap:0;margin-top:1.5mm}.summary div{border:1px solid #333;padding:1mm 1.5mm;display:flex;justify-content:space-between}.grand{font-weight:800;font-size:9pt;background:#e9e9e9}.footer{text-align:center;margin-top:2mm;font-size:5.5pt}
-@media screen{body{padding:6mm;background:#eceff3}.statement{background:#fff;padding:6mm;box-shadow:0 2px 12px #0002;min-width:275mm} }
+@media screen{body{padding:6mm;background:#eceff3}.statement{background:#fff;padding:6mm;box-shadow:0 2px 12px #0002;width:${pageWidthMm - 12}mm} }
 </style></head><body><main class="statement"><div class="receipt-title">दूध संकलन पावती</div><header class="brand"><h1>${text(model.dairyName)}</h1><p>डेअरी कोड: ${text(model.dairyCode)} · पावती क्र.: ${text(model.billNumber)}</p></header>
 <div class="period">कालावधी: ${text(model.startsOn)} ते ${text(model.endsOn)} · तयार दिनांक: ${text(model.generatedAt)}</div><section class="customer"><strong>ग्राहक: ${text(model.customerName)} (${text(model.customerCode)})</strong><span>${text(model.customerMobile)} ${text(model.customerAddress)}</span></section>
 <table><thead><tr><th rowspan="2">दिनांक</th><th rowspan="2">उत्पादन</th><th colspan="9">सकाळ</th><th colspan="9">सायंकाळ</th></tr><tr>${Array.from({length:2},()=>['प्रमाण (लि.)','फॅट','SNF','CLR','दर (₹)','एकूण (₹)','कपात (₹)','बोनस (₹)','नोंद'].map((label)=>`<th>${label}</th>`).join('')).join('')}</tr></thead><tbody>${rows || '<tr><td colspan="20">या कालावधीत दूध संकलन नाही</td></tr>'}<tr class="total"><td colspan="2">एकूण / सरासरी</td>${totalRow}</tr></tbody></table>

@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy",
+    "build:assets": "pnpm --filter @dairyflow/gayatri-frontend build && node scripts/sync-assets.mjs",
+    "deploy": "pnpm build:assets && wrangler deploy",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src",
     "test": "vitest run"

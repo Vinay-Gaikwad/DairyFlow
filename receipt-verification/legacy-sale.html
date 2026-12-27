@@ -1,0 +1,38 @@
+<!doctype html><html lang="mr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+                    @page { size: 75mm 90mm; margin: 0; }
+                    * { box-sizing: border-box; }
+                    html, body { margin: 0; padding: 0; width: 75mm; height: 90mm; overflow: hidden; background: white; color: black; font-family: "Nirmala UI", "Noto Sans Devanagari", Mangal, Arial, sans-serif; }
+                    #receipt-print-area { display: block; width: 75mm; height: 90mm; margin: 0; padding: 0; overflow: hidden; font-size: 10px; line-height: 1.25; }
+                    #receipt-print-area table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+                    #receipt-print-area td { padding: 1px 0; vertical-align: top; overflow-wrap: anywhere; }
+                    #receipt-print-area td:first-child { width: 62%; }
+                    #receipt-print-area td:last-child { text-align: right; }
+                </style></head><body><div id="receipt-print-area" class=""><div style="zoom: 0.481651;">
+        <div style="text-align: center; font-size: 13px; font-weight: 800; margin-bottom: 4px;">गायत्री दूध संकलन, शिराळा</div>
+        <div style="font-size: 12px; font-weight: 600; border-bottom: 1px dashed #000; padding-bottom: 5px; margin-bottom: 5px;">
+            <div style="display: flex; justify-content: space-between;"><span><strong>तारीख व वेळ:</strong></span><span id="receipt-date-time">26/12/2026 12:45</span></div>
+            <div style="display: flex; justify-content: space-between;"><span><strong>ग्राहक/उत्पादक कोड:</strong></span><span id="receipt-farmer-code">रजिस्टर ग्राहक</span></div>
+            <div style="display: flex; justify-content: space-between;"><span><strong>नाव:</strong></span><span id="receipt-farmer-name">श्री गणपत विठ्ठल पाटील आणि कुटुंब दूध उत्पादक श्री गणपत विठ्ठल पाटील आणि कुटुंब दूध उत्पादक श्री गणपत विठ्ठल पाटील आणि कुटुंब दूध उत्पादक </span></div>
+            <div style="display: flex; justify-content: space-between;"><span><strong>दूध प्रकार:</strong></span><span id="receipt-milk-type">गाय</span></div>
+        </div>
+        <table style="width: 100%; font-size: 12px; font-weight: 600; text-align: left; border-bottom: 1px dashed #000; margin-bottom: 5px;">
+            <tbody><tr><td>लिटर (Liters):</td><td style="text-align: right; font-weight: bold;" id="receipt-liters">2345.0 L</td></tr>
+            <tr id="receipt-fat-snf-row" style="display: none;"><td>FAT/SNF:</td><td style="text-align: right;" id="receipt-fat-snf">4.2 / 8.5</td></tr>
+            <tr><td>दर (Rate ₹/L):</td><td style="text-align: right;" id="receipt-rate">₹ 50.00</td></tr>
+            <tr style="font-weight: bold; border-top: 1px dotted #ccc;"><td>एकूण बिल (Gross):</td><td style="text-align: right;" id="receipt-gross">₹ 123456789.00</td></tr>
+            <tr id="receipt-credit-previous-row" style="display: table-row;"><td>मागील उधारी बाकी:</td><td style="text-align: right;" id="receipt-credit-previous">₹ 987654321.00</td></tr>
+            <tr id="receipt-grand-total-row" style="display: table-row; font-weight: bold; border-top: 1px solid rgb(17, 17, 17); font-size: 12px;"><td>एकूण देय (Gross + मागील बाकी):</td><td style="text-align: right;" id="receipt-grand-total">₹ 1111111110.00</td></tr>
+        </tbody></table>
+        <div id="receipt-deductions-container" style="font-size: 11.5px; font-weight: 600; border-bottom: 1px dashed rgb(0, 0, 0); padding-bottom: 5px; margin-bottom: 5px; display: none;">
+            <div style="display: flex; justify-content: space-between;"><span>(-) बचत कपात:</span><span id="receipt-savings">₹ 2</span></div>
+            <div style="display: flex; justify-content: space-between;"><span>(-) कर्ज/अ‍ॅडव्हान्स कपात:</span><span id="receipt-loan-ded">₹ 0</span></div>
+            <div style="display: flex; justify-content: space-between; font-weight: bold; font-size: 12px; margin-top: 3px; background: #eee; padding: 2px;">
+                <span>निव्वळ देय (Net):</span><span id="receipt-net">₹ 123456787.00</span>
+            </div>
+        </div>
+        <div id="receipt-balances-container" style="font-size: 11px; font-weight: 600; border-bottom: 1px dashed rgb(0, 0, 0); padding-bottom: 5px; margin-bottom: 5px; display: none;">
+            <div style="display: flex; justify-content: space-between;"><span>एकूण जमा बचत:</span><span id="receipt-total-savings">₹ 0</span></div>
+            <div style="display: flex; justify-content: space-between;"><span>एकूण बाकी कर्ज/अ‍ॅडव्हान्स:</span><span id="receipt-total-loan-bal">₹ 0</span></div>
+        </div>
+        <div style="text-align: center; font-size: 11px; margin-top: 5px; font-weight: bold;"> धन्यवाद! पुन्हा या. </div>
+    </div></div></body></html>
